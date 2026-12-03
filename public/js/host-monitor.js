@@ -180,14 +180,15 @@
 
     // Render danh sách lựa chọn lớn (chưa lộ đáp án đúng)
     const grid = document.getElementById('choices-grid');
+    const liveStatsStyle = currentRoom?.showLiveStats === false ? 'display:none' : '';
     grid.innerHTML = (q.choices || []).map((text, i) => `
       <div class="monitor-choice-item" id="choice-item-${i}">
-        <div class="choice-live-fill" id="choice-fill-${i}"></div>
+        <div class="choice-live-fill" id="choice-fill-${i}" style="${liveStatsStyle}"></div>
         <div class="choice-left-content">
           <span class="choice-letter">${LETTERS[i] || (i + 1)}</span>
           <span class="choice-answer-text">${escapeHtml(text)}</span>
         </div>
-        <div class="choice-stats-badge" id="choice-badge-${i}">
+        <div class="choice-stats-badge" id="choice-badge-${i}" style="${liveStatsStyle}">
           👥 0 (0%)
         </div>
       </div>
@@ -285,6 +286,8 @@
   function updateChoiceStatsUI(choicesCount, totalAnswered, totalCandidates) {
     document.getElementById('live-responder-badge').textContent =
       `👥 Đã trả lời: ${totalAnswered} / ${totalCandidates} thí sinh`;
+
+    if (currentRoom?.showLiveStats === false) return;
 
     choicesCount.forEach((count, i) => {
       const badge = document.getElementById(`choice-badge-${i}`);
@@ -514,8 +517,8 @@
 
     // 1. 3 Thẻ số liệu tổng quan (chỉ giữ số liệu chính, loại bỏ dòng phụ)
     document.getElementById('stat-candidates').textContent = `${stats.totalCandidates} / ${stats.capacity}`;
-    document.getElementById('stat-avg-score').textContent = `${stats.avgScore} / ${stats.maxPossibleScore}`;
-    document.getElementById('stat-max-score').textContent = `${stats.maxScore} / ${stats.maxPossibleScore}`;
+    document.getElementById('stat-avg-score').textContent = String(stats.avgScore || 0);
+    document.getElementById('stat-max-score').textContent = String(stats.maxScore || 0);
 
     // 2. Bảng 1: Thống kê tỷ lệ theo từng câu hỏi (kéo cuộn dọc nếu > 5 câu hỏi)
     const qTbody = document.getElementById('questions-stats-tbody');
@@ -598,8 +601,8 @@
       );
     }
     document.getElementById('stat-candidates').textContent = `0 / 40`;
-    document.getElementById('stat-avg-score').textContent = `0 / ${QUESTIONS.length * 100}`;
-    document.getElementById('stat-max-score').textContent = `0 / ${QUESTIONS.length * 100}`;
+    document.getElementById('stat-avg-score').textContent = '0';
+    document.getElementById('stat-max-score').textContent = '0';
   }
 
   function handleAnalyzeWeaknessAI() {

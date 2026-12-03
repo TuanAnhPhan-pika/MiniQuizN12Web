@@ -45,6 +45,13 @@ test('TC-10 [Integration][Phân vùng tương đương] Luồng tạo phòng, th
     assert.match(created.json.pin, /^\d{3}-\d{3}$/, 'Mã PIN phải đúng định dạng XXX-XXX');
     const pin = created.json.pin;
 
+    const emptyStart = await apiRequest(ctx.baseUrl, 'POST', `/api/rooms/${pin}/start`, {
+      cookie: hostCookie, body: { countdownSec: 1 },
+    });
+    assert.equal(emptyStart.status, 400);
+    assert.equal(emptyStart.json.emptyRoom, true);
+    assert.equal(ctx.roomsManager.getRawRoom(pin).status, 'waiting');
+
     // 2. Thí sinh tham gia
     const joined = await apiRequest(ctx.baseUrl, 'POST', `/api/rooms/${pin}/join`, {
       body: { nick: 'Minh', av: '02' },

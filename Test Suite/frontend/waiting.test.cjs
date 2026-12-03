@@ -19,6 +19,32 @@ for (const mode of ['denied', 'not-found', 'offline']) {
     await p.window.joinWaitingRoom(); assert.ok(p.alerts.length > 0);
   });
 }
+test('host waiting room: empty room shows popup without requesting start or locking room', async t => {
+  const p = await page(t, 'waiting-for-host'); const w = p.window, d = w.document;
+  w.renderMembers(p.room.players.filter(player => player.isHost));
+  await w.handleHostStart();
+  assert.equal(d.getElementById('start-error-overlay').hidden, false);
+  assert.match(d.getElementById('start-error-message').textContent, /Phòng không có thí sinh/);
+  assert.equal(p.calls.some(c => c.url.endsWith('/start')), false);
+  assert.equal(d.getElementById('countdown-overlay').classList.contains('show'), false);
+  assert.equal(d.getElementById('btn-start-now').disabled, false);
+  w.closeStartError();
+  assert.equal(d.getElementById('start-error-overlay').hidden, true);
+});
+
+test('host waiting room: server rejection leaves countdown stopped and allows retry', async t => {
+  const p = await page(t, 'waiting-for-host', {
+    '/api/rooms/246-579/start': { httpStatus: 400, success: false, message: 'Phòng không có thí sinh, không thể bắt đầu.' },
+  });
+  const w = p.window, d = w.document;
+  w.renderMembers(p.room.players);
+  await w.handleHostStart();
+  assert.equal(d.getElementById('start-error-overlay').hidden, false);
+  assert.equal(d.getElementById('countdown-overlay').classList.contains('show'), false);
+  assert.equal(d.getElementById('btn-start-now').disabled, false);
+  assert.notEqual(w.localStorage.getItem('mqc_room_status_246-579'), 'countdown');
+});
+
 test('host waiting room: renders members, lock state and start validation', async t => {
   const p = await page(t, 'waiting-for-host'); const w = p.window;
   assert.equal(w.document.getElementById('pin-display').textContent, '246-579');

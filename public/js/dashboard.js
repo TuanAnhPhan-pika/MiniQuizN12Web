@@ -259,12 +259,34 @@
   /* ── Lịch sử thi đấu của User trong Dashboard ── */
   let userHistoryData = [];
 
+  function historyTimestamp(item) {
+    for (const value of [item.finishedAt, item.createdAt]) {
+      if (value === undefined || value === null || value === '') continue;
+      const timestamp = Number(value) || Date.parse(value);
+      if (Number.isFinite(timestamp) && timestamp > 0) return timestamp;
+    }
+    // Dữ liệu cũ có thể chỉ lưu giờ/ngày theo định dạng Việt Nam.
+    const formatted = String(item.formattedTime || '');
+    const date = formatted.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    const time = formatted.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+    if (date) {
+      const timestamp = new Date(Number(date[3]), Number(date[2]) - 1, Number(date[1]),
+        time ? Number(time[1]) : 0, time ? Number(time[2]) : 0, time ? Number(time[3] || 0) : 0).getTime();
+      if (Number.isFinite(timestamp)) return timestamp;
+    }
+    return 0;
+  }
+
+  function newestHistoryFirst(list) {
+    return (Array.isArray(list) ? [...list] : []).sort((a, b) => historyTimestamp(b) - historyTimestamp(a));
+  }
+
   async function loadUserHistory() {
     try {
       const res = await fetch('/api/history', { credentials: 'same-origin' });
       if (!res.ok) return;
       const data = await res.json();
-      userHistoryData = data.history || [];
+      userHistoryData = newestHistoryFirst(data.history);
       renderHistoryList(userHistoryData);
     } catch (e) {
       console.warn('Lỗi tải lịch sử:', e);
@@ -420,7 +442,7 @@
       const res = await fetch('/api/history/hosted', { credentials: 'same-origin' });
       if (res.ok) {
         const data = await res.json();
-        hostedRoomsData = data.hostedRooms || data.rooms || [];
+        hostedRoomsData = newestHistoryFirst(data.hostedRooms || data.rooms);
         renderHostedRoomsList(hostedRoomsData);
       }
     } catch (e) {
@@ -487,8 +509,8 @@
     const avgEl = document.getElementById('d-stat-avg-score');
     const maxEl = document.getElementById('d-stat-max-score');
     if (candEl) candEl.textContent = `${stats.totalCandidates || 0} / ${stats.capacity || 40}`;
-    if (avgEl) avgEl.textContent = `${stats.avgScore || 0} / ${stats.maxPossibleScore || 0}`;
-    if (maxEl) maxEl.textContent = `${stats.maxScore || 0} / ${stats.maxPossibleScore || 0}`;
+    if (avgEl) avgEl.textContent = String(stats.avgScore || 0);
+    if (maxEl) maxEl.textContent = String(stats.maxScore || 0);
 
     // 2. Bảng 1: Thống kê tỷ lệ theo từng câu hỏi
     const qTbody = document.getElementById('d-questions-tbody');

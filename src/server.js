@@ -1529,6 +1529,7 @@ async function handleHttpRequest(req, res) {
           hostUsername,
           exam,
           capacity: validatedCapacity,
+          showLiveStats: body.showLiveStats !== false,
           isLocked: !!body.isLocked,
           title: roomTitle
         });

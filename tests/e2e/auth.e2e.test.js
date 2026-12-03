@@ -5,9 +5,9 @@ const { startIsolatedServer } = require('../helpers/test-server.js');
 
 async function launchBrowser() {
   for (const opts of [
-    { channel: 'msedge', headless: true },
-    { channel: 'chrome', headless: true },
-    { headless: true },
+    { channel: 'msedge', headless: false, slowMo: 500 },
+    { channel: 'chrome', headless: false, slowMo: 500 },
+    { headless: false, slowMo: 500 },
   ]) {
     try {
       return await chromium.launch(opts);

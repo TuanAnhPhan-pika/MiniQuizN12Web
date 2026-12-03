@@ -161,6 +161,14 @@
 </main>
 
 <!-- ── LỚP PHỦ ĐẾM NGƯỢC (COUNTDOWN OVERLAY: 5 4 3 2 1) ── -->
+<div class="start-error-overlay" id="start-error-overlay" hidden>
+  <div class="start-error-dialog" role="alertdialog" aria-modal="true" aria-labelledby="start-error-title" aria-describedby="start-error-message">
+    <h2 id="start-error-title">Không thể bắt đầu</h2>
+    <p id="start-error-message">Phòng không có thí sinh, không thể bắt đầu.</p>
+    <button id="start-error-close" onclick="closeStartError()">Đã hiểu</button>
+  </div>
+</div>
+
 <div class="countdown-overlay" id="countdown-overlay">
   <div class="countdown-subhead">Bài thi chuẩn bị bắt đầu!</div>
   <div class="countdown-number" id="countdown-num">5</div>

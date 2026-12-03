@@ -759,6 +759,12 @@
   }
 
   /* ── Xử lý: Tạo phòng ngay ── */
+  function toggleLiveStats() {
+    const button = document.getElementById('live-stats-toggle');
+    const enabled = button.getAttribute('aria-pressed') !== 'true';
+    button.setAttribute('aria-pressed', String(enabled));
+  }
+
   async function handleCreateRoomNow() {
     // Kiểm tra giới hạn 3 phòng
     if (createdRooms.length >= MAX_ROOMS) {
@@ -801,6 +807,7 @@
     const now = Date.now();
 
     const roomPayload = {
+      showLiveStats: document.getElementById('live-stats-toggle').getAttribute('aria-pressed') !== 'false',
       name: roomName,
       capacity,
       examId: chosenExam.id,

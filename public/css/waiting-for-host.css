@@ -709,3 +709,36 @@ body.dark .host-empty-members {
     transform: translateX(0);
   }
 }
+.start-error-overlay[hidden] { display: none; }
+.start-error-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.5);
+}
+.start-error-dialog {
+  width: min(100%, 400px);
+  box-sizing: border-box;
+  padding: 28px;
+  border: 2px solid #ef4444;
+  border-radius: 18px;
+  background: var(--card-bg, #fff);
+  color: var(--text-primary, #0f172a);
+  text-align: center;
+  box-shadow: 0 16px 48px rgba(15, 23, 42, 0.25);
+}
+.start-error-dialog h2 { margin: 0 0 12px; font-size: 20px; color: #dc2626; }
+.start-error-dialog p { margin: 0 0 22px; line-height: 1.6; }
+.start-error-dialog button {
+  border: 0;
+  border-radius: 10px;
+  padding: 12px 24px;
+  background: #dc2626;
+  color: white;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}

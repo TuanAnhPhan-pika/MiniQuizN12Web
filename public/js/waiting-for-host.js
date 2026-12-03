@@ -355,19 +355,48 @@
   }
 
   /* ── XỬ LÝ: CHỦ PHÒNG BẤM "BẮT ĐẦU NGAY" ── */
+  function showStartError(message) {
+    document.getElementById('start-error-message').textContent = message;
+    document.getElementById('start-error-overlay').hidden = false;
+    document.getElementById('start-error-close').focus();
+  }
+
+  function closeStartError() {
+    document.getElementById('start-error-overlay').hidden = true;
+    document.getElementById('btn-start-now').focus();
+  }
+
   async function handleHostStart() {
-    if (isStarting) return;
+    const btn = document.getElementById('btn-start-now');
+    if (isStarting || btn.disabled) return;
 
     // Lấy số thí sinh hiện tại
     const count = previousMemberIds.size;
     if (count === 0) {
-      const proceed = confirm('Phòng thi hiện chưa có thí sinh nào tham gia.\n\nBạn có chắc chắn muốn BẮT ĐẦU đếm ngược để trải nghiệm/kiểm tra không?');
-      if (!proceed) return;
+      showStartError('Phòng không có thí sinh, không thể bắt đầu.');
+      return;
     }
 
-    const btn = document.getElementById('btn-start-now');
     btn.disabled = true;
     btn.style.opacity = '0.7';
+
+    // Chỉ chuyển trạng thái local sau khi server xác nhận bắt đầu thành công.
+    try {
+      const response = await fetch(`/api/rooms/${encodeURIComponent(PIN)}/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ countdown: 5, countdownSec: 5 })
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || 'Không thể bắt đầu phòng thi. Vui lòng thử lại.');
+      }
+    } catch (err) {
+      btn.disabled = false;
+      btn.style.opacity = '';
+      showStartError(err.message || 'Không thể kết nối máy chủ. Vui lòng thử lại.');
+      return;
+    }
 
     // Ngay lập tức chuyển phòng về trạng thái khóa
     updateLockUI(true);
@@ -384,17 +413,6 @@
         localStorage.setItem('mqc_created_rooms', JSON.stringify(createdRooms));
       }
     } catch (e) {}
-
-    // 1. Gửi request bắt đầu lên Server (kèm thời gian đếm ngược 5s)
-    try {
-      await fetch(`/api/rooms/${encodeURIComponent(PIN)}/start`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ countdown: 5, countdownSec: 5 })
-      });
-    } catch (err) {
-      console.warn('Lỗi gọi API /start:', err);
-    }
 
     // 2. Ghi trạng thái countdown vào localStorage để đồng bộ tức thời các tab
     try {

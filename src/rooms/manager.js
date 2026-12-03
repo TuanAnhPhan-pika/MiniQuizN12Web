@@ -91,7 +91,7 @@ function cleanupExpiredRooms() {
 const cleanupTimer = setInterval(cleanupExpiredRooms, 10 * 60 * 1000);
 if (cleanupTimer && typeof cleanupTimer.unref === 'function') cleanupTimer.unref();
 
-async function createRoom({ pin: requestedPin, hostUsername, exam, capacity = 40, isLocked = false, title = '' }) {
+async function createRoom({ pin: requestedPin, hostUsername, exam, capacity = 40, isLocked = false, title = '', showLiveStats = true }) {
   cleanupExpiredRooms();
   let pin = '';
   let replacedRoom = null;
@@ -140,6 +140,7 @@ async function createRoom({ pin: requestedPin, hostUsername, exam, capacity = 40
     examId: safeExam.id || null,
     title: roomTitle,
     capacity: safeCapacity,
+    showLiveStats: showLiveStats !== false,
     isLocked: !!isLocked,
     hostUsername: String(hostUsername || 'admin').toLowerCase(),
     hostToken,
@@ -257,6 +258,7 @@ function getRoomForClient(pin, isHost = false) {
 
   if (isHost) {
     return {
+      showLiveStats: room.showLiveStats !== false,
       sessionId: room.sessionId,
       pin: room.pin,
       examId: room.examId,
@@ -451,6 +453,9 @@ function setRoomLock(pin, isLocked) {
 function startRoom(pin, countdownSec = 5) {
   const room = getRawRoom(pin);
   if (!room) return { success: false, message: 'Phòng không tồn tại' };
+  if (!(room.players || []).some(player => !player.isHost)) {
+    return { success: false, emptyRoom: true, message: 'Phòng không có thí sinh, không thể bắt đầu.' };
+  }
   if (room.status !== 'waiting' && room.status !== 'countdown') {
     return { success: false, message: 'Phòng thi không ở trạng thái có thể bắt đầu' };
   }

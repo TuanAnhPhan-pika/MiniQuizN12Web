@@ -147,6 +147,12 @@ test('startRoom & advanceQuestion validate states, clamp countdown [1, 60] and r
     exam: { questions: [{ choices: ['A', 'B'], correct: 0 }, { choices: ['C', 'D'], correct: 1 }] },
   });
 
+  const emptyStart = rooms.startRoom(r.pin, 200);
+  assert.equal(emptyStart.success, false);
+  assert.equal(emptyStart.emptyRoom, true);
+  assert.equal(r.status, 'waiting');
+  assert.equal(r.countdownEnd, 0);
+  rooms.addPlayer(r.pin, { nick: 'Candidate' });
   assert.equal(rooms.startRoom(r.pin, 200).success, true);
   assert.ok(r.countdownEnd - r.createdAt <= 60_000 + 50);
 
