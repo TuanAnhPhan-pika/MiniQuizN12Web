@@ -24,6 +24,11 @@ Tài liệu tổng hợp **16 lỗi thực tế và lỗ hổng bảo mật** đ
 - **Khắc phục:** Chặn triệt để ở cả tầng lõi `roomsManager.submitAnswer()` (chỉ tự động chuyển từ `countdown` sang `started`, giữ nguyên `waiting` và trả `rejected: true`) lẫn tầng HTTP; đồng bộ UI `room.js` xử lý thông báo `res.rejected`.
 - **Test chống hồi quy:** `TC-11`, `TC-21`.
 
+#### Bổ sung kiểm chứng countdown ngày 04/12/2026
+- Không chỉ chặn `waiting`: `submitAnswer` từ chối đáp án khi đồng hồ server còn trước `countdownEnd`, giữ nguyên trạng thái, điểm và lượt nộp.
+- Từ đúng thời điểm `countdownEnd`, đáp án hợp lệ mới được nhận. Chấm thời gian vẫn dựa trên mốc bắt đầu đã lên lịch.
+- Test với đồng hồ giả kiểm tra đầu countdown, trước hạn 1 ms, đúng hạn và nộp trùng sau khi được nhận; `TC-10` kiểm tra thêm qua HTTP trước/sau countdown thật.
+
 ### BUG-04: Tạo phòng thi chấp nhận và lưu sức chứa âm / 0 / số thực / vô cực
 - **Vị trí:** `src/server.js` (`POST /api/rooms`), `src/rooms/manager.js` (`createRoom`), `public/create-room.html`, `public/js/create-room.js`
 - **Nguyên nhân gốc:** Biểu thức `Number(capacity) || 40` giữ nguyên số âm (`-5`), `-Infinity`, `Infinity` và số thực (`12.9`), khiến phòng sức chứa âm luôn báo đầy (`0 >= -5`).

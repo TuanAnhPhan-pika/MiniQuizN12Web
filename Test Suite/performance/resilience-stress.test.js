@@ -437,6 +437,8 @@ test('Stress benchmark: 3 concurrent rooms x 80 candidates (240 players) + burst
     })
   ));
 
+  // Let all scheduled countdowns finish before measuring answer throughput.
+  await new Promise(resolve => setTimeout(resolve, 1100));
   // Blast 240 /answer + 480 /state & /status + 10 concurrent /api/auth/login simultaneously
   const tStart = performance.now();
   const burst = [

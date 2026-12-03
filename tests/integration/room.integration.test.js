@@ -67,7 +67,19 @@ test('TC-10 [Integration][Phân vùng tương đương] Luồng tạo phòng, th
     assert.equal(started.status, 200);
     assert.equal(started.json.success, true);
 
-    // 5. Thí sinh nộp đáp án đúng (choice = 1)
+    // Countdown phải được thực thi ở server, không chỉ bằng giao diện.
+    const room = ctx.roomsManager.getRawRoom(pin);
+    const early = await apiRequest(ctx.baseUrl, 'POST', `/api/rooms/${pin}/answer`, {
+      body: { playerId: joined.json.player.id, playerToken: joined.json.player.playerToken, qIdx: 0, choice: 1 },
+    });
+    assert.equal(early.json.success, false);
+    assert.equal(early.json.rejected, true);
+    assert.equal(room.status, 'countdown');
+    assert.equal(room.players.find(p => p.id === joined.json.player.id).score, 0);
+    assert.equal(Object.keys(room.answers[0] || {}).length, 0);
+    await new Promise(resolve => setTimeout(resolve, Math.max(0, room.countdownEnd - Date.now())));
+
+    // 5. Thí sinh nộp đáp án đúng (choice = 1) sau khi hết countdown.
     const answered = await apiRequest(ctx.baseUrl, 'POST', `/api/rooms/${pin}/answer`, {
       body: {
         playerId: joined.json.player.id,

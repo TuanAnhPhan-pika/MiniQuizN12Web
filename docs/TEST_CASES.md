@@ -2,7 +2,7 @@
 
 Tổng số: **24 test case** (**12 Unit**, **10 Integration**, **2 E2E**) bao phủ 3 chức năng trọng yếu; mỗi chức năng có đủ trường hợp **giá trị biên**, **luồng lỗi** và **luồng đúng**.
 
-- **Tổng kết chạy thực tế (`npm run test:th5`) sau khi áp dụng toàn bộ bản vá:** **24 Pass / 0 Fail** (đã khắc phục toàn bộ `BUG-01..BUG-04` và đồng bộ mở rộng toàn hệ thống `527/527 Pass` tại `docs/test-results.txt`).
+- **Tổng kết:** 24 case cơ sở nằm trong bộ mở rộng. Lần kiểm chứng ngày 04/12/2026 bằng `npm run test:all`: **528 Pass / 0 Fail** (478 test cũ, gồm test mới về countdown, và 50 test mở rộng). Chi tiết tại `docs/test-results.txt`.
 
 | ID | Chức năng | Mức | Kỹ thuật | Tiền điều kiện | Dữ liệu vào | Bước thực hiện | Kết quả mong đợi | Kết quả thực tế | Trạng thái |
 |---|---|---|---|---|---|---|---|---|---|

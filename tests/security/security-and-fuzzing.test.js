@@ -207,7 +207,7 @@ test('SEC-03 [Type-Confusion Fuzzing, Choice/QIdx Coercion, SQL Injection & Zero
     assert.equal(joinNumericNick.json.success, true);
     const player = joinNumericNick.json.player;
 
-    await apiRequest(ctx.baseUrl, 'POST', `/api/rooms/${pin}/start`, { cookie, body: { countdownSec: 1 } });
+    await apiRequest(ctx.baseUrl, 'POST', `/api/rooms/${pin}/advance`, { cookie, body: { nextQ: 0, phase: 'question' } });
 
     for (const bogusChoice of [null, '', '   ', false, true, [], {}]) {
       const ans = await apiRequest(ctx.baseUrl, 'POST', `/api/rooms/${pin}/answer`, {

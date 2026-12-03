@@ -1,3 +1,17 @@
+=== KIEM CHUNG BO SUNG 2026-12-04 (Asia/Saigon) ===
+Lenh: npm run test:all
+Syntax: PASS
+Existing Test Suite: 478 tests / 478 pass / 0 fail
+Extended suite (Unit, SQLite/API, security, concurrency, Playwright E2E): 50 tests / 50 pass / 0 fail
+Tong: 528 pass / 0 fail
+Countdown: tu choi nop som, khong doi diem/luot nop; nhan tu dung moc countdownEnd.
+Test moi da do truoc ban sua va xanh sau ban sua. TC-10 kiem tra HTTP truoc/sau countdown.
+Giu gioi han mat khau 128 ky tu theo yeu cau chu du an.
+Pham vi: local, SQLite/mocks; khong chay production DB, deploy load test hay Gemini that.
+Coverage KHONG chay lai trong dot nay; bang coverage ben duoi la ket qua lich su.
+
+=== KET QUA LICH SU TRUOC BAN SUA COUNTDOWN ===
+
 Thoi gian cap nhat: 2026-11-26 11:14 +07:00
 Moi truong: Node.js v24.14.0 | Windows | DB Test: SQLite in-memory (node:sqlite) | E2E: Playwright (Microsoft Edge)
 Nhanh Git: feat/hardening-and-full-tests (sau khi khac phuc 16 loi & dong bo UI/UX)

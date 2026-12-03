@@ -157,6 +157,8 @@ test('60 concurrent players join, poll endpoints, and submit single + multi-choi
   });
   assert.equal(startRes.status, 200);
 
+  // Respect the server countdown before measuring accepted-answer load.
+  await new Promise(resolve => setTimeout(resolve, 1100));
   // Concurrently poll /state, /status, /question-stats, /leaderboard while all 60 submit Q0
   const reqs = [];
   for (let i = 0; i < 60; i++) {
@@ -248,6 +250,8 @@ test('20 concurrent duplicate /answer submissions from one player accept only on
     body: JSON.stringify({ countdownSec: 1 }),
   });
 
+  // Duplicate-answer assertions apply after the question opens.
+  await new Promise(resolve => setTimeout(resolve, 1100));
   const results = await Promise.all(
     Array.from({ length: 20 }, () =>
       fetch(`${base}/api/rooms/${created.pin}/answer`, {

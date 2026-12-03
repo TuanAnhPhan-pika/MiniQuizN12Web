@@ -508,8 +508,11 @@ function submitAnswer(pin, { playerId, playerToken, qIdx, choice, choices }) {
 
   const qIdxNum = parseStrictInt(qIdx);
 
-  // 2. Chỉ tự động chuyển countdown sang started; tuyệt đối không cho thí sinh nộp ở waiting để tự start phòng
+  // 2. Chỉ mở câu hỏi khi đồng hồ server đã đến thời điểm kết thúc countdown.
   if (room.status === 'countdown') {
+    if (!Number.isFinite(room.countdownEnd) || Date.now() < room.countdownEnd) {
+      return { success: false, rejected: true, message: 'Phòng thi đang đếm ngược, vui lòng chờ bắt đầu!' };
+    }
     room.status = 'started';
     if (!room.phaseStartedAt) room.phaseStartedAt = Date.now();
     if (!room.questionStartedAt) room.questionStartedAt = Date.now();

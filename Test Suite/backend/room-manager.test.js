@@ -157,6 +157,37 @@ test('startRoom & advanceQuestion validate states, clamp countdown [1, 60] and r
   assert.equal(rooms.startRoom(r.pin, 5).success, false); // already started
 });
 
+test('countdown rejects early answers without consuming attempts and opens at the exact deadline', async () => {
+  const clock = { now: 1_700_000_000_000 };
+  const rooms = loadRooms(clock);
+  const room = await rooms.createRoom({ hostUsername: 'countdown', exam: {
+    questions: [{ choices: ['A', 'B'], correct: 0, points: 100, timeLimit: 10 }],
+  } });
+  const player = rooms.addPlayer(room.pin, { nick: 'Candidate' }).player;
+  const rawPlayer = room.players.find(p => p.id === player.id);
+  rooms.startRoom(room.pin, 60);
+  const deadline = room.countdownEnd;
+  const answer = { playerId: player.id, playerToken: player.playerToken, qIdx: 0, choice: 0 };
+
+  for (const now of [deadline - 60_000, deadline - 1]) {
+    clock.now = now;
+    const result = rooms.submitAnswer(room.pin, answer);
+    assert.equal(result.success, false);
+    assert.equal(result.rejected, true);
+    assert.equal(room.status, 'countdown');
+    assert.equal(room.questionStartedAt, deadline);
+    assert.equal(rawPlayer.score, 0);
+    assert.equal(Object.keys(room.answers[0] || {}).length, 0);
+  }
+
+  clock.now = deadline;
+  assert.equal(rooms.submitAnswer(room.pin, answer).answerAccepted, true);
+  assert.equal(room.status, 'started');
+  assert.equal(room.answers[0][player.id].responseTimeMs, 0);
+  assert.ok(rawPlayer.score > 0);
+  assert.equal(rooms.submitAnswer(room.pin, answer).duplicate, true);
+});
+
 test('submitAnswer scoring, 2s grace window, streak cap 50, wrong reset & rejects waiting room', async () => {
   const clock = { now: 1_700_000_000_000 };
   const rooms = loadRooms(clock);

@@ -71,7 +71,7 @@ test('TC-09 [Unit][Bảng quyết định] submitAnswer chặn lựa chọn vư�
     title: 'Phòng chấm điểm',
   });
   const joined = rm.addPlayer(room.pin, { nick: 'Chi' });
-  rm.startRoom(room.pin, 1);
+  rm.advanceQuestion(room.pin, 0, 'question');
 
   // Lần 1: vượt biên trên (chỉ có 4 đáp án 0..3, gửi 4)
   const outOfRange = rm.submitAnswer(room.pin, {
@@ -129,7 +129,7 @@ test('TC-19 [Unit][Bảng quyết định] submitAnswer chấm câu nhiều đá
   const room = await rm.createRoom({ hostUsername: 'host_m', exam: multiExam, capacity: 5, title: 'Phòng Multi' });
   const pPartial = rm.addPlayer(room.pin, { nick: 'ThieuDapAn' });
   const pFull = rm.addPlayer(room.pin, { nick: 'DuDapAn' });
-  rm.startRoom(room.pin, 1);
+  rm.advanceQuestion(room.pin, 0, 'question');
 
   // Chọn thiếu [0] -> phải tính sai (0 điểm)
   const resPartial = rm.submitAnswer(room.pin, {
