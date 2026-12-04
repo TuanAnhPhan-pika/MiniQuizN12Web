@@ -23,6 +23,12 @@ for (const state of ['http-error', 'network-error']) {
 }
 test('host monitor: finishing archives once and shows fallback statistics when unavailable', async t => {
   const p = await page(t, 'host-monitor', { '/api/rooms/246-579/exam-stats': new Error('offline') });
+  p.room.status = 'started'; p.room.phase = 'question';
+  p.routes['/api/history/hosted'] = () => {
+    p.room.status = 'finished'; p.room.isArchived = true;
+    return { success: true };
+  };
+  await p.window.initMonitor();
   await p.window.handleHostNextNow(); await p.settle();
   assert.ok(p.calls.some(c => c.url === '/api/history/hosted' && c.method === 'POST'));
   assert.equal(p.window.document.getElementById('final-stats-panel').classList.contains('show'), true);

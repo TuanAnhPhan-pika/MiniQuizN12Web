@@ -742,3 +742,25 @@ body.dark .host-empty-members {
   font-weight: 700;
   cursor: pointer;
 }
+.btn-kick-member {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #b91c1c;
+  font: inherit;
+  font-size: 20px;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+}
+.btn-kick-member:hover { background: #fee2e2; }
+.btn-kick-member:disabled { opacity: 0.5; cursor: wait; }
+.kick-confirm-actions { display: flex; justify-content: center; gap: 12px; }
+.start-error-dialog .kick-confirm-cancel { background: #e2e8f0; color: #334155; }

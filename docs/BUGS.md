@@ -1,5 +1,9 @@
 # Hồ sơ Lỗi & Khắc phục Toàn Hệ thống (Bug & Hardening Report) — MiniQuizN12Web
 
+> Audit nghiệp vụ/API bổ sung ngày 04/12/2026: bộ thường 574/574 Pass nhưng bộ audit mới 14 case có 10 Fail, tái hiện 9 vấn đề kỹ thuật và 1 quy tắc streak cần xác nhận. Các vấn đề audit này **chưa sửa**; xem `docs/SYSTEM_AUDIT.md` và chạy `npm run test:audit`. Những ghi nhận “đã khắc phục” bên dưới không bao gồm phát hiện mới này.
+
+> Cập nhật 04/12/2026: đã sửa lỗi đổi riêng mật khẩu khi để trống tên mới (`BIZ-19`), thêm nút đổi thứ tự câu (`BIZ-03`) và nút loại thí sinh trong phòng chờ host (`BIZ-15`). Ba case đã qua sau bản sửa. Xem hồ sơ phát hiện và kiểm chứng tại `docs/E2E_BUSINESS_RESULTS.md`.
+
 Tài liệu tổng hợp **16 lỗi thực tế và lỗ hổng bảo mật** được phát hiện và khắc phục triệt để trong quá trình xây dựng bộ kiểm thử toàn hệ thống (`npm run test:full` / `npm run test:all`). Mọi lỗi đều có test tự động tái hiện và chống hồi quy (regression test).
 
 ---

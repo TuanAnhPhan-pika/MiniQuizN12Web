@@ -161,6 +161,17 @@
 </main>
 
 <!-- ── LỚP PHỦ ĐẾM NGƯỢC (COUNTDOWN OVERLAY: 5 4 3 2 1) ── -->
+<div class="start-error-overlay" id="kick-confirm-overlay" hidden onclick="if(event.target === this) closeKickConfirm()">
+  <div class="start-error-dialog" role="alertdialog" aria-modal="true" aria-labelledby="kick-confirm-title" aria-describedby="kick-confirm-message">
+    <h2 id="kick-confirm-title">Loại thí sinh?</h2>
+    <p id="kick-confirm-message"></p>
+    <div class="kick-confirm-actions">
+      <button type="button" class="kick-confirm-cancel" id="kick-confirm-cancel" onclick="closeKickConfirm()">Hủy</button>
+      <button type="button" id="kick-confirm-submit" onclick="confirmKickMember()">Loại thí sinh</button>
+    </div>
+  </div>
+</div>
+
 <div class="start-error-overlay" id="start-error-overlay" hidden>
   <div class="start-error-dialog" role="alertdialog" aria-modal="true" aria-labelledby="start-error-title" aria-describedby="start-error-message">
     <h2 id="start-error-title">Không thể bắt đầu</h2>

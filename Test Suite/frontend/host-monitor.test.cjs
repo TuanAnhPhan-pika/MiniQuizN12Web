@@ -1,8 +1,19 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { page } = require('../helpers/page.cjs');
+async function monitorPage(t) {
+  const p = await page(t, 'host-monitor');
+  p.room.status = 'started'; p.room.phase = 'question'; p.room.currentQ = 0;
+  p.routes['/api/rooms/246-579/advance'] = init => {
+    const data = JSON.parse(init.body);
+    p.room.currentQ = data.nextQ; p.room.phase = data.phase;
+    return { success: true };
+  };
+  await p.window.initMonitor();
+  return p;
+}
 test('host monitor: question, answer normalization, live counts and reveal', async t => {
-  const p = await page(t, 'host-monitor'); const w = p.window, d = w.document;
+  const p = await monitorPage(t); const w = p.window, d = w.document;
   assert.match(d.getElementById('room-title').textContent, /Test Room/);
   assert.equal(d.querySelectorAll('.monitor-choice-item').length, 2);
   assert.equal(JSON.stringify(w.getQuestionCorrectList({ choices: ['a', 'b'], correctChoices: [1, 0, 1, -1, 3, 'bad'] })), '[0,1]');
@@ -12,7 +23,7 @@ test('host monitor: question, answer normalization, live counts and reveal', asy
   w.updateChoiceStatsUI([1, 0], 1, 1);
   assert.match(d.getElementById('choice-badge-0').textContent, /100%/);
   w.updateTimerUI(1, 15); w.updateTimerUI(8, 15);
-  w.handleTimeUp(); await p.settle();
+  w.handleTimeUp(); await p.tick(2100); await p.settle();
   assert.ok(p.calls.some(c => c.url.includes('/advance')));
   w.renderPodiumAndRows([]);
   w.renderPodiumAndRows([1, 2, 3, 4].map(i => ({ nick: '<script>Player</script>' + i, score: i * 10, av: '01' })));
@@ -34,7 +45,7 @@ test('host monitor: statistics, severity boundaries and result matrix sorting', 
   w.renderFallbackStats(); assert.match(d.getElementById('stat-candidates').textContent, /0/);
 });
 test('host monitor: moving between questions, optional metadata and unavailable AI widget', async t => {
-  const p = await page(t, 'host-monitor'); const w = p.window, d = w.document;
+  const p = await monitorPage(t); const w = p.window, d = w.document;
   p.room.questions = [{ text: 'First', choices: ['A', 'B'], correct: 0 }, { text: 'Second', choices: [], timeLimit: 1 }];
   await w.initMonitor(); await w.handleHostNextNow(); await p.settle();
   assert.ok(p.calls.some(c => c.url.endsWith('/advance') && c.body && JSON.parse(c.body).nextQ === 1));

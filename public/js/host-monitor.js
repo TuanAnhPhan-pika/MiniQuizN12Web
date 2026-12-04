@@ -61,6 +61,128 @@
   let lbAutoNextTimeout = null;
   let currentRoom = null;
   let latestExamStats = null;
+  let hostCommandPending = false;
+  let failedHostCommand = null;
+  let monitorVersion = 0;
+  let monitorClockOffset = 0;
+  let monitorDeadline = 0;
+  let revealTimer = null;
+  let countdownResumeTimer = null;
+
+  function hostNetworkMessage(message, retry = false) {
+    document.getElementById('host-network-warning').hidden = !message;
+    document.getElementById('host-network-message').textContent = message;
+    document.getElementById('host-network-retry').hidden = !retry;
+  }
+
+  async function hostRequest(url, options = {}) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch(url, { ...options, signal: controller.signal });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.message || 'Máy chủ chưa xác nhận thao tác.');
+      return data;
+    } finally { clearTimeout(timeout); }
+  }
+
+  async function readHostRoom() {
+    const data = await hostRequest(`/api/rooms/${encodeURIComponent(PIN)}`);
+    if (!data.room) throw new Error('Không tải được trạng thái phòng.');
+    return data.room;
+  }
+
+  function hostCommandApplied(room, command) {
+    if (room.status === 'finished') return !command.finish || room.isArchived === true;
+    if (command.finish) return false;
+    return Number(room.currentQ) > command.q || (Number(room.currentQ) === command.q && (
+      room.phase === command.phase || (command.phase === 'question' && room.phase === 'result')
+    ));
+  }
+
+  async function restoreHostRoom(room) {
+    if (countdownResumeTimer) clearTimeout(countdownResumeTimer);
+    currentRoom = room;
+    if (Array.isArray(room.questions)) QUESTIONS = room.questions;
+    EXAM_TITLE = room.name || room.title || EXAM_TITLE;
+    TIMER_SECS = Number(room.timePerQ) || TIMER_SECS;
+    document.getElementById('room-title').textContent = EXAM_TITLE;
+    if (typeof room.serverNow === 'number') monitorClockOffset = room.serverNow - Date.now();
+    currentQ = Number(room.currentQ) || 0;
+    if (room.status === 'finished') {
+      if (room.isArchived !== true) {
+        failedHostCommand = { finish: true };
+        hostNetworkMessage('Phòng đã dừng nhưng chưa xác nhận lưu kết quả. Vui lòng thử lại.', true);
+        return;
+      }
+      return showFinalStatistics();
+    }
+    if (room.status === 'waiting') {
+      window.location.href = `waiting-for-host.html?pin=${encodeURIComponent(PIN)}`;
+      return;
+    }
+    const countdownRemaining = Number(room.countdownEnd) - (Date.now() + monitorClockOffset);
+    if (room.status === 'countdown' && countdownRemaining > 0) {
+      document.getElementById('question-card').style.display = 'none';
+      document.getElementById('timer-wrapper').style.display = 'none';
+      hostNetworkMessage('Đang đếm ngược trước khi bắt đầu câu hỏi.');
+      countdownResumeTimer = setTimeout(() => retryHostTransition(), countdownRemaining);
+      return;
+    }
+    if (room.phase === 'result') return showLeaderboardPanel(true, room);
+    loadQuestion(currentQ, room);
+  }
+
+  async function runHostTransition(command) {
+    if (hostCommandPending) return false;
+    hostCommandPending = true;
+    const nextButton = document.getElementById('btn-next-now');
+    nextButton.disabled = true;
+    failedHostCommand = command;
+    try {
+      let room = await readHostRoom();
+      const alreadyApplied = hostCommandApplied(room, command);
+      if (!alreadyApplied) {
+        await hostRequest(command.finish ? '/api/history/hosted' : `/api/rooms/${encodeURIComponent(PIN)}/advance`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(command.finish ? { pin: PIN } : { nextQ: command.q, phase: command.phase })
+        });
+        room = await readHostRoom();
+      }
+      failedHostCommand = null;
+      hostNetworkMessage('');
+      await restoreHostRoom(room);
+      return true;
+    } catch (error) {
+      hostNetworkMessage('Kết nối gián đoạn. Chưa xác nhận thao tác; vui lòng kiểm tra mạng và thử lại.', true);
+      return false;
+    } finally {
+      hostCommandPending = false;
+      nextButton.disabled = false;
+    }
+  }
+
+  async function retryHostTransition() {
+    if (hostCommandPending) return;
+    if (failedHostCommand) return runHostTransition(failedHostCommand);
+    try { await restoreHostRoom(await readHostRoom()); hostNetworkMessage(''); }
+    catch (_) { hostNetworkMessage('Không thể kết nối máy chủ. Vui lòng thử lại.', true); }
+  }
+
+  // Browser connectivity recovery reconciles state, but never blindly resends a command.
+  window.addEventListener('online', async () => {
+    if (hostCommandPending) return;
+    try {
+      const room = await readHostRoom();
+      if (failedHostCommand && !hostCommandApplied(room, failedHostCommand)) {
+        hostNetworkMessage('Đã kết nối lại. Thao tác trước chưa được xác nhận; bấm Thử lại để tiếp tục.', true);
+        return;
+      }
+      failedHostCommand = null;
+      hostNetworkMessage('');
+      await restoreHostRoom(room);
+    } catch (_) { hostNetworkMessage('Không thể kết nối máy chủ. Vui lòng thử lại.', true); }
+  });
 
   function getQuestionCorrectList(q) {
     if (!q) return [];
@@ -88,7 +210,7 @@
 
   /* ── 1. TẢI DỮ LIỆU ĐỀ THI TỪ SERVER & LOCAL CACHE ── */
   async function initMonitor() {
-    let isFinished = (sessionStorage.getItem('mqc_monitor_finished_' + PIN) === '1');
+    let serverRoom = null;
 
     // Đọc local cache phòng thi
     try {
@@ -114,6 +236,7 @@
         const data = await res.json();
         if (data.success && data.room) {
           currentRoom = data.room;
+          serverRoom = data.room;
           if (Array.isArray(data.room.questions) && data.room.questions.length > 0) {
             QUESTIONS = data.room.questions;
           }
@@ -122,9 +245,6 @@
           }
           if (data.room.timePerQ) {
             TIMER_SECS = Number(data.room.timePerQ) || 15;
-          }
-          if (data.room.phase === 'finished' || data.room.status === 'finished') {
-            isFinished = true;
           }
         }
       }
@@ -138,23 +258,24 @@
       badgeEl.textContent = `👥 Đã trả lời: 0 / ${initialCandidates} thí sinh`;
     }
 
+    if (!serverRoom) {
+      hostNetworkMessage('Không thể tải trạng thái phòng. Vui lòng kiểm tra kết nối và thử lại.', true);
+      return;
+    }
     if (!QUESTIONS || QUESTIONS.length === 0) {
       alert('Không tìm thấy câu hỏi trong phòng thi!');
       window.location.href = 'create-room.html';
       return;
     }
 
-    // Nếu vừa reload khi đang xem báo cáo thống kê hoặc đề thi đã hoàn thành
-    if (isFinished) {
-      showFinalStatistics();
-      return;
-    }
-
-    loadQuestion(0);
+    // Khôi phục theo server, không phát lệnh mở lại câu khi tải trang.
+    await restoreHostRoom(serverRoom);
   }
 
   /* ── 2. NẠP VÀ HIỂN THỊ CÂU HỎI HIỆN TẠI (CỠ LỚN) ── */
-  function loadQuestion(idx) {
+  function loadQuestion(idx, roomTiming = null) {
+    monitorVersion++;
+    if (revealTimer) clearTimeout(revealTimer);
     currentQ = idx;
     ticksElapsed = 0;
     timeUpHandled = false;
@@ -162,14 +283,8 @@
     if (lbCountdownInterval) clearInterval(lbCountdownInterval);
     if (lbAutoNextTimeout) clearTimeout(lbAutoNextTimeout);
 
-    // Đồng bộ trạng thái bắt đầu câu hỏi lên máy chủ
-    if (PIN && PIN !== '---') {
-      fetch(`/api/rooms/${encodeURIComponent(PIN)}/advance`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nextQ: idx, phase: 'question' })
-      }).catch(() => {});
-    }
+    if (typeof roomTiming?.serverNow === 'number') monitorClockOffset = roomTiming.serverNow - Date.now();
+    monitorDeadline = Number(roomTiming?.questionDeadline) || 0;
 
     const q = QUESTIONS[idx] || {};
     const correctList = getQuestionCorrectList(q);
@@ -227,10 +342,12 @@
 
     timerInterval = setInterval(() => {
       ticksElapsed++;
-      const secsLeft = Math.max(0, limitSecs - ticksElapsed * (TICK_MS / 1000));
+      const secsLeft = monitorDeadline > 0
+        ? Math.max(0, (monitorDeadline - (Date.now() + monitorClockOffset)) / 1000)
+        : Math.max(0, limitSecs - ticksElapsed * (TICK_MS / 1000));
       updateTimerUI(secsLeft, limitSecs);
 
-      if (ticksElapsed >= limitSecs * (1000 / TICK_MS)) {
+      if (secsLeft <= 0) {
         clearInterval(timerInterval);
         timerInterval = null;
         handleTimeUp(false);
@@ -253,13 +370,16 @@
   /* ── 4. THEO DÕI THỜI GIAN THỰC SỐ LƯỢNG THÍ SINH CHỌN TỪNG ĐÁP ÁN ── */
   function startLiveStatsTracking(qIdx) {
     if (qStatsInterval) clearInterval(qStatsInterval);
+    const statsVersion = monitorVersion;
 
     async function fetchStats() {
       try {
         const res = await fetch(`/api/rooms/${encodeURIComponent(PIN)}/question-stats?q=${qIdx}`);
         if (res.ok) {
           const data = await res.json();
+          if (statsVersion !== monitorVersion) return;
           if (data.success) {
+            if (!failedHostCommand) hostNetworkMessage('');
             updateChoiceStatsUI(data.choicesCount || [], data.totalAnswered || 0, data.totalCandidates || 0);
 
             // KIỂM TRA ĐIỀU KIỆN: Toàn bộ người chơi đã gửi tín hiệu chọn đáp án!
@@ -276,7 +396,12 @@
             }
           }
         }
-      } catch (err) {}
+        if (!res.ok) throw new Error('Live stats unavailable');
+      } catch (err) {
+        if (statsVersion === monitorVersion && !failedHostCommand) {
+          hostNetworkMessage('Kết nối gián đoạn. Số liệu trực tiếp có thể chưa được cập nhật.');
+        }
+      }
     }
 
     fetchStats();
@@ -331,26 +456,25 @@
 
     // Chờ 2.1s khi hết giờ (giữ room.phase='question' qua cửa sổ ân hạn 2s của server), hoặc 1.5s nếu tất cả đã trả lời xong
     const revealDelayMs = earlyAllAnswered ? 1500 : 2100;
-    setTimeout(() => {
+    const revealVersion = monitorVersion;
+    revealTimer = setTimeout(() => {
+      if (revealVersion !== monitorVersion) return;
       showLeaderboardPanel();
     }, revealDelayMs);
   }
 
   /* ── 6. BẢNG XẾP HẠNG HIỂN THỊ TRONG 4 GIÂY KÈM NÚT SANG CÂU TIẾP THEO ── */
-  async function showLeaderboardPanel() {
+  async function showLeaderboardPanel(confirmed = false, roomTiming = null) {
+    if (!confirmed && PIN && PIN !== '---') {
+      return runHostTransition({ q: currentQ, phase: 'result' });
+    }
+    const boardVersion = ++monitorVersion;
+    if (timerInterval) clearInterval(timerInterval);
+    if (qStatsInterval) clearInterval(qStatsInterval);
     document.getElementById('question-card').style.display = 'none';
     document.getElementById('timer-wrapper').style.display = 'none';
     const lbPanel = document.getElementById('leaderboard-panel');
     lbPanel.classList.add('show');
-
-    // Đồng bộ trạng thái: Vào phase bảng xếp hạng cho tất cả thí sinh
-    if (PIN && PIN !== '---') {
-      fetch(`/api/rooms/${encodeURIComponent(PIN)}/advance`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nextQ: currentQ, phase: 'result' })
-      }).catch(() => {});
-    }
 
     const isLast = (currentQ === QUESTIONS.length - 1);
     document.getElementById('lb-heading-title').textContent =
@@ -364,14 +488,20 @@
       const res = await fetch(`/api/rooms/${encodeURIComponent(PIN)}/leaderboard`);
       if (res.ok) {
         const data = await res.json();
+        if (boardVersion !== monitorVersion) return;
         if (data.success && Array.isArray(data.leaderboard)) {
           renderPodiumAndRows(data.leaderboard);
         }
       }
-    } catch (err) {}
+    } catch (err) {
+      if (boardVersion === monitorVersion) hostNetworkMessage('Kết nối gián đoạn. Bảng xếp hạng có thể chưa được cập nhật.');
+    }
+    if (boardVersion !== monitorVersion) return;
 
     // Thiết lập đồng hồ đếm ngược 4 giây
-    let remainSec = 4;
+    let remainSec = roomTiming?.phaseStartedAt
+      ? Math.max(0, Math.ceil((roomTiming.phaseStartedAt + 4000 - (Date.now() + monitorClockOffset)) / 1000)) : 4;
+    const remainingDelay = remainSec * 1000;
     const countdownEl = document.getElementById('lb-countdown-indicator');
     countdownEl.textContent = `⏱️ Tự chuyển sau: ${remainSec}s`;
 
@@ -388,8 +518,9 @@
     // Tự động chuyển sau 4 giây nếu chủ phòng không bấm thủ công
     if (lbAutoNextTimeout) clearTimeout(lbAutoNextTimeout);
     lbAutoNextTimeout = setTimeout(() => {
+      if (boardVersion !== monitorVersion) return;
       handleHostNextNow();
-    }, 4000);
+    }, remainingDelay);
   }
 
   function renderPodiumAndRows(leaderboard) {
@@ -443,39 +574,26 @@
 
   /* ── 7. CHỦ PHÒNG BẤM CHUYỂN CÂU HOẶC TỰ ĐỘNG CHUYỂN SAU 4S ── */
   async function handleHostNextNow() {
+    if (hostCommandPending) return;
     if (lbCountdownInterval) clearInterval(lbCountdownInterval);
     if (lbAutoNextTimeout) clearTimeout(lbAutoNextTimeout);
 
     if (currentQ < QUESTIONS.length - 1) {
       const nextQ = currentQ + 1;
-      // Thông báo cho máy chủ chuyển câu hỏi để tất cả thí sinh cùng chuyển
-      if (PIN && PIN !== '---') {
-        try {
-          await fetch(`/api/rooms/${encodeURIComponent(PIN)}/advance`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ nextQ: nextQ, phase: 'question' })
-          });
-        } catch (e) {}
-      }
-      loadQuestion(nextQ);
+      await runHostTransition({ q: nextQ, phase: 'question' });
     } else {
-      // Thông báo kết thúc đề thi
-      if (PIN && PIN !== '---') {
-        try {
-          await fetch('/api/history/hosted', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ pin: PIN })
-          });
-        } catch (e) {}
-      }
-      showFinalStatistics();
+      await runHostTransition({ finish: true });
     }
   }
 
   /* ── 8. KẾT THÚC ĐỀ THI: HIỂN THỊ BẢNG SỐ LIỆU THỐNG KÊ TOÀN DIỆN ── */
   async function showFinalStatistics() {
+    monitorVersion++;
+    if (timerInterval) clearInterval(timerInterval);
+    if (qStatsInterval) clearInterval(qStatsInterval);
+    if (lbCountdownInterval) clearInterval(lbCountdownInterval);
+    if (lbAutoNextTimeout) clearTimeout(lbAutoNextTimeout);
+    if (revealTimer) clearTimeout(revealTimer);
     if (PIN && PIN !== '---') {
       try {
         sessionStorage.setItem('mqc_monitor_finished_' + PIN, '1');

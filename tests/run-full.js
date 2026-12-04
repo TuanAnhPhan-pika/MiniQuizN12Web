@@ -31,6 +31,13 @@ const e2eTestFiles = [
   // 6. Real Browser E2E (Playwright + Headless Edge/Chrome/Chromium)
   'tests/e2e/auth.e2e.test.js',
   'tests/e2e/full-system.e2e.test.js',
+  'tests/e2e/network-resilience.e2e.test.js',
+  'tests/e2e/exam-editor.e2e.test.js',
+  'tests/e2e/exam-import.e2e.test.js',
+  'tests/e2e/library-permissions.e2e.test.js',
+  'tests/e2e/room-management.e2e.test.js',
+  'tests/e2e/scoring-history.e2e.test.js',
+  'tests/e2e/account-session.e2e.test.js',
 ];
 
 const env = { ...process.env, NODE_ENV: 'test', DATA_BACKEND: 'pg', RUN_DB_TESTS: '0' };

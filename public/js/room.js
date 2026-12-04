@@ -56,6 +56,7 @@ let liveLeaderboard = [
    STATE
    ════════════════════════════════════════════ */
 let currentQ     = 0;
+let questionViewVersion = 0; // invalidate async work when the displayed question/view changes
 let totalScore   = 0;
 let timerInterval = null;
 let timerStartTimeout = null;
@@ -336,6 +337,9 @@ function escapeHtml(str) {
    QUESTION LOADER
    ════════════════════════════════════════════ */
 function loadQuestion(idx, roomTiming = null) {
+  questionViewVersion++;
+  document.getElementById('answer-network-warning').hidden = true;
+  resultFetchPending = false;
   if (revealTimeout) clearTimeout(revealTimeout);
   if (timerStartTimeout) clearTimeout(timerStartTimeout);
   if (autoNextTimeout) {
@@ -412,12 +416,14 @@ function loadQuestion(idx, roomTiming = null) {
 function startPlayerStateTracking() {
   if (playerStateInterval) clearInterval(playerStateInterval);
   if (!PIN || PIN === '---' || localPractice) return;
+  const trackingVersion = questionViewVersion;
 
   playerStateInterval = setInterval(async () => {
     try {
       const res = await fetch(`/api/rooms/${encodeURIComponent(PIN)}/state`);
       if (res.ok) {
         const data = await res.json();
+        if (trackingVersion !== questionViewVersion) return;
         if (data.success) {
           syncServerClock(data);
           // Only server phase/status authorize result and navigation.
@@ -541,17 +547,24 @@ function getElapsedResponseMs() {
 }
 
 async function postAnswerToServer(payload, submittedQ) {
+  const submissionVersion = questionViewVersion;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
   try {
     const r = await fetch(`/api/rooms/${encodeURIComponent(PIN)}/answer`, {
       method: 'POST',
+      signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',
         'x-player-token': payload.playerToken || myPlayerToken
       },
       body: JSON.stringify(payload)
     });
+    if (!r.ok && r.status !== 401) throw new Error('Answer request failed');
     const res = await r.json();
+    if (submissionVersion !== questionViewVersion) return;
     if (res && res.success && currentQ === submittedQ) {
+      document.getElementById('answer-network-warning').hidden = true;
       document.getElementById('question-meta').textContent = 'Đã ghi nhận đáp án';
       return;
     }
@@ -569,6 +582,7 @@ async function postAnswerToServer(payload, submittedQ) {
     if (res && res.unauthorized) {
       const jRes = await fetch(`/api/rooms/${encodeURIComponent(PIN)}/join`, {
         method: 'POST',
+        signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: myPlayerId, nick: NICKNAME, av: AVATAR, playerToken: myPlayerToken })
       });
@@ -580,10 +594,13 @@ async function postAnswerToServer(payload, submittedQ) {
           payload.playerToken = myPlayerToken;
           const retryR = await fetch(`/api/rooms/${encodeURIComponent(PIN)}/answer`, {
             method: 'POST',
+            signal: controller.signal,
             headers: { 'Content-Type': 'application/json', 'x-player-token': myPlayerToken },
             body: JSON.stringify(payload)
           });
+          if (!retryR.ok) throw new Error('Answer request failed');
           const retryRes = await retryR.json();
+          if (submissionVersion !== questionViewVersion) return;
           if (retryRes && retryRes.success && currentQ === submittedQ) {
             document.getElementById('question-meta').textContent = 'Đã ghi nhận đáp án';
           } else if (retryRes && retryRes.timedOut && currentQ === submittedQ) {
@@ -594,7 +611,13 @@ async function postAnswerToServer(payload, submittedQ) {
         }
       }
     }
-  } catch (e) {}
+  } catch (e) {
+    if (submissionVersion === questionViewVersion && currentQ === submittedQ) {
+      document.getElementById('answer-network-warning').hidden = false;
+    }
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 function toggleMultiChoice(choiceIdx) {
@@ -701,6 +724,7 @@ function calcScore() {
 /* Multiplayer reveal requires an accepted result response from the server. */
 async function revealAndShow() {
   if (isRevealing || resultFetchPending) return;
+  const revealVersion = questionViewVersion;
   if (PIN && PIN !== '---' && !localPractice) {
     const requestedQ = currentQ;
     resultFetchPending = true;
@@ -710,7 +734,7 @@ async function revealAndShow() {
       });
       if (!response.ok) return;
       const result = await response.json();
-      if (!result.success || requestedQ !== currentQ) return;
+      if (!result.success || requestedQ !== currentQ || revealVersion !== questionViewVersion) return;
       if (!result.playerResult) return;
       closedQuestionResult = result;
       selectedChoice = result.playerResult.choice;
@@ -725,7 +749,7 @@ async function revealAndShow() {
       earnedThisQ = result.playerResult.scoreEarned;
       totalScore = result.playerResult.totalScore;
     } catch (e) { return; }
-    finally { resultFetchPending = false; }
+    finally { if (revealVersion === questionViewVersion) resultFetchPending = false; }
   }
 
   isRevealing = true;
@@ -798,6 +822,7 @@ async function revealAndShow() {
 
   // Đợi 1.2s để người chơi thấy rõ kết quả đúng/sai trước khi hiện bảng xếp hạng
   revealTimeout = setTimeout(function() {
+    if (revealVersion !== questionViewVersion) return;
     // Reset thanh thời gian đầy 100% trước khi chuyển cảnh
     resetTimerBar();
     showResult(earnedThisQ);
@@ -808,10 +833,13 @@ async function revealAndShow() {
    RESULT PANEL & BẢNG XẾP HẠNG THỰC TẾ ĐỒNG BỘ
    ════════════════════════════════════════════ */
 async function showResult(earned) {
+  const resultVersion = questionViewVersion;
+  const resultQuestion = currentQ;
   if (!closedQuestionResult) totalScore += earned;
 
   // Gửi điểm số mới nhất và nhận BXH thời gian thực của tất cả thí sinh
-  let sorted = await postAndFetchLeaderboard(currentQ, totalScore);
+  let sorted = await postAndFetchLeaderboard(resultQuestion, totalScore);
+  if (resultVersion !== questionViewVersion || resultQuestion !== currentQ) return;
 
   let youIdx = sorted.findIndex(p => p.isYou);
   if (youIdx < 0) {
@@ -852,7 +880,7 @@ async function showResult(earned) {
   let pollCount = 0;
   const pollTimer = setInterval(async () => {
     pollCount++;
-    if (pollCount > 4) {
+    if (pollCount > 4 || resultVersion !== questionViewVersion) {
       clearInterval(pollTimer);
       return;
     }
@@ -860,6 +888,7 @@ async function showResult(earned) {
       const res = await fetch(`/api/rooms/${encodeURIComponent(PIN)}/leaderboard`);
       if (res.ok) {
         const data = await res.json();
+        if (resultVersion !== questionViewVersion) return;
         if (data.success && Array.isArray(data.leaderboard)) {
           const fresh = data.leaderboard.map(p => ({
             id: p.id,
@@ -964,6 +993,7 @@ function nextQuestion() {
 }
 
 async function showFinal(sorted, yourRank) {
+  questionViewVersion++;
   if (revealTimeout) clearTimeout(revealTimeout);
   if (timerStartTimeout) clearTimeout(timerStartTimeout);
   // Lấy lại BXH cuối cùng mới nhất một lần nữa

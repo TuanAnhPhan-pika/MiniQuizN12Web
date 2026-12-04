@@ -618,7 +618,7 @@ async function handleHttpRequest(req, res) {
       const patch = {};
       const now = Date.now();
 
-      if (newDisplayName !== undefined && newDisplayName !== null) {
+      if (newDisplayName !== undefined && newDisplayName !== null && newDisplayName !== '') {
         if (typeof newDisplayName !== 'string') {
           sendJSON(res, 400, { success: false, message: auth.validateDisplayName('') });
           return;

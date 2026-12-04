@@ -14,7 +14,10 @@ npm install
 |---|---|
 | `npm run test:full` | Chạy toàn bộ bộ kiểm thử mở rộng trong `tests/` (Unit + Frontend/Importer + SQLite DB & Migration + HTTP API + Security/Fuzzing + Concurrency + Playwright E2E) |
 | `npm run test:full:fast` | Chạy nhanh toàn bộ tầng Core (bỏ qua khởi chạy trình duyệt E2E) |
-| `npm run test:all` | Chạy kiểm tra cú pháp (`lint`) + toàn bộ `Test Suite/` (477 test) + toàn bộ `tests/` mở rộng (`test:full`) |
+| `npm run test:all` | Chạy kiểm tra cú pháp (`lint`) + toàn bộ `Test Suite/` + toàn bộ `tests/` mở rộng (`test:full`) |
+| `npm run test:e2e:business` | 20 case Playwright nghiệp vụ: soạn/nhập đề, kho đề, phân quyền, phòng, điểm/lịch sử và tài khoản |
+| `npm run test:network` | 23 case Playwright mô phỏng lỗi mạng ở host và thí sinh |
+| `npm run test:audit` | 14 case rà soát nghiệp vụ/API độc lập; hiện có assertion đỏ, xem `docs/SYSTEM_AUDIT.md`. Chưa được gộp vào `test:all` |
 | `npm run test:full:coverage` | Đo độ phủ mã nguồn (`c8`) toàn dự án (`src/` và `public/js/`) với ngưỡng kiểm soát `>= 80%` |
 | `npm run test:th5` | Chạy riêng 24 test case của bài nộp Thực hành 5 |
 | `npm test` | Chạy bộ `Test Suite/run.cjs all` hiện có |
@@ -28,4 +31,5 @@ npm install
 - `tests/integration/`: Kiểm thử tích hợp DB quan hệ, Migration, toàn bộ HTTP API và đua tranh đồng thời (`auth.integration.test.js`, `room.integration.test.js`, `storage.integration.test.js`, `db-sqlite-full.integration.test.js`, `api-full.integration.test.js`, `concurrency.integration.test.js`).
 - `tests/security/`: Kiểm thử bảo mật, chống XSS qua `Host`/`X-Forwarded-Host` & `APP_URL`, chống Path Traversal, chống lỗi `URIError` `%ZZ`, CORS whitelist, giới hạn payload `413`, fuzzing lệch kiểu dữ liệu và kiểm toán rò rỉ đáp án/token (`security-and-fuzzing.test.js`).
 - `tests/e2e/`: Kiểm thử trình duyệt thật bằng Playwright (`auth.e2e.test.js`, `full-system.e2e.test.js` đa ngữ cảnh Giáo viên + Thí sinh).
+- Bộ nghiệp vụ mới được chia thành `exam-editor`, `exam-import`, `library-permissions`, `room-management`, `scoring-history`, `account-session` (đuôi `.e2e.test.js`). Tài khoản/đề/phòng được chuẩn bị độc lập, thao tác nghiệp vụ qua UI; API/DB được dùng thêm để xác nhận dữ liệu và quyền. Kết quả, hồ sơ lỗi và bản sửa tại `docs/E2E_BUSINESS_RESULTS.md`.
 - `docs/`: Tài liệu kế hoạch kiểm thử, bảng test case và hồ sơ lỗi (`TEST_PLAN.md`, `TEST_CASES.md`, `BUGS.md`, `test-results.txt`).

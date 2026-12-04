@@ -1,3 +1,35 @@
+=== KET QUA MOI NHAT 2026-12-04 - SAU KHI SUA BA VAN DE E2E ===
+Lenh: npm run test:all
+Syntax: PASS
+Test Suite: 480 tests / 480 pass / 0 fail
+Extended suite: 94 tests / 94 pass / 0 fail
+Tong: 574 tests / 574 pass / 0 fail / 0 skipped / 0 cancelled
+20 E2E nghiep vu: 20 pass / 0 fail
+Playwright E2E chinh: 48 case / 48 pass / 0 fail
+Da sua: doi rieng mat khau, doi thu tu cau hoi, loai thi sinh trong phong cho host.
+Bo browser rieng: PASS login TC01/TC02/TC03 va luong 2 thi sinh.
+Ghi chu test: NET-S01 doi du 2 poll loi va poll phuc hoi truoc khi ket luan,
+tranh response da bay truoc fault injection lam assertion sai thu tu.
+Chi tiet: docs/E2E_BUSINESS_RESULTS.md
+Pham vi: local SQLite/mocks; coverage va production chua chay lai.
+
+=== LICH SU TRUOC BAN SUA BA VAN DE ===
+=== KET QUA 2026-12-04 - THEM 20 E2E NGHIEP VU ===
+Lenh: npm run test:all
+Syntax: PASS
+Test Suite: 480 tests / 480 pass / 0 fail
+Extended suite: 94 tests / 91 pass / 3 fail
+Tong: 574 tests / 571 pass / 3 fail / 0 skipped / 0 cancelled
+20 E2E moi: 17 pass / 3 fail
+Playwright E2E chinh: 48 case / 45 pass / 3 fail
+FAIL BIZ-19: Doi rieng mat khau, de trong ten moi theo huong dan UI -> HTTP 400.
+FAIL BIZ-03: Chua co dieu khien doi thu tu cau hoi tren UI (feature gap).
+FAIL BIZ-15: Chua co nut kick thi sinh tren UI host (feature gap; khong ket luan API kick hong).
+npm run test:browser: PASS login TC01/TC02/TC03 va luong 2 thi sinh.
+Chi tiet: docs/E2E_BUSINESS_RESULTS.md
+Pham vi: local SQLite/mocks, khong dung DB production, khong do lai coverage.
+
+=== KET QUA LICH SU TRUOC KHI THEM 20 E2E ===
 === KIEM CHUNG BO SUNG 2026-12-04 (Asia/Saigon) ===
 Lenh: npm run test:all
 Syntax: PASS

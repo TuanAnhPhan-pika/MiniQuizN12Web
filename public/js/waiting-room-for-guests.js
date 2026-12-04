@@ -141,6 +141,7 @@
   /* ── THAM GIA VÀO PHÒNG (JOIN API) ── */
   let currentPlayers = [];
   let pollInterval = null;
+  let joinedServerRoom = false;
 
   async function joinWaitingRoom() {
     // 1. Dọn dẹp cờ trạng thái cũ của phòng để tránh việc thí sinh bị tự động nhảy vào làm bài
@@ -175,6 +176,7 @@
       if (res.ok) {
         const data = await res.json();
         if (data.success) {
+          joinedServerRoom = true;
           if (data.player && data.player.playerToken) {
             sessionStorage.setItem('mqc_my_player_token_' + PIN, data.player.playerToken);
           }
@@ -268,6 +270,17 @@
               document.getElementById('room-title-display').textContent = data.title;
             }
             if (Array.isArray(data.players)) {
+              if (joinedServerRoom && !isHost && !data.players.some(p => p.id === myPlayerId)) {
+                clearInterval(pollInterval);
+                joinedServerRoom = false;
+                sessionStorage.removeItem('mqc_my_player_id_' + PIN);
+                sessionStorage.removeItem('mqc_my_player_token_' + PIN);
+                document.getElementById('guest-notice-title').textContent = 'Bạn đã bị loại khỏi phòng';
+                document.getElementById('guest-notice-message').textContent = 'Chủ phòng đã loại bạn khỏi phòng thi. Bạn có thể quay về trang chính để tham gia phòng khác.';
+                document.getElementById('cancelled-modal').classList.add('show');
+                document.querySelector('#cancelled-modal .btn-cancelled-ok').focus();
+                return;
+              }
               currentPlayers = data.players;
               renderPlayers(currentPlayers);
               syncLocalRoomState(currentPlayers, data.status);

@@ -74,7 +74,8 @@ for (const mode of ['no-change', 'bad-name', 'name-cooldown', 'missing-password'
     const h = await setup(t);
     let body = { newPassword: 'new-password', confirmNewPassword: 'new-password', currentPassword: 'correct' };
     if (mode === 'no-change') body = { newDisplayName: 'Alice', newPassword: '' };
-    if (mode === 'bad-name') body = { newDisplayName: '' };
+    if (mode === 'bad-name') body = { newDisplayName: '   ' };
+    if (mode === 'sync-success') body.newDisplayName = ''; // optional blank name preserves identity on password-only update
     if (mode === 'name-cooldown') { body = { newDisplayName: 'New Name' }; h.auth.cooldownInfo = () => ({ allowed: false, nextAllowedAt: Date.now() + 86400000 }); }
     if (mode === 'password-cooldown') h.auth.cooldownInfo = () => ({ allowed: false, nextAllowedAt: Date.now() + 86400000 });
     if (mode === 'missing-password') body.currentPassword = '';

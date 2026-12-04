@@ -166,6 +166,8 @@
   }
 
   /* ── RENDER DANH SÁCH THÀNH VIÊN (KHÔNG TÍNH CHỦ PHÒNG) ── */
+  let latestMembers = [];
+  const pendingKicks = new Set();
   function renderMembers(players) {
     const grid = document.getElementById('members-grid');
     const countEl = document.getElementById('count-curr');
@@ -173,6 +175,7 @@
 
     // Lọc loại bỏ chủ phòng (không tính chủ phòng theo yêu cầu đề bài)
     const members = (players || []).filter(p => !p.isHost);
+    latestMembers = members;
 
     countEl.textContent = members.length;
     maxEl.textContent = roomCapacity;
@@ -219,9 +222,65 @@
             <img class="host-member-avatar-img" src="characters/${avId}.png" alt="${escapeHtml(m.nick)}" />
           </div>
           <div class="host-member-name">${escapeHtml(m.nick)}</div>
+          <button type="button" class="btn-kick-member" title="Loại thí sinh" aria-label="Loại thí sinh" ${pendingKicks.has(m.id) ? 'disabled' : ''}>×</button>
         </div>
       `;
     }).join('');
+    grid.querySelectorAll('.btn-kick-member').forEach((button, index) => {
+      button.addEventListener('click', () => handleKickMember(members[index]));
+    });
+  }
+
+  let kickConfirmTarget = null;
+  function handleKickMember(member) {
+    if (!member?.id || pendingKicks.has(member.id) || kickConfirmTarget) return;
+    kickConfirmTarget = member;
+    document.getElementById('kick-confirm-message').textContent = `Bạn có chắc muốn loại thí sinh “${member.nick}” khỏi phòng?`;
+    document.getElementById('kick-confirm-overlay').hidden = false;
+    document.getElementById('kick-confirm-cancel').focus();
+  }
+
+  function closeKickConfirm() {
+    const index = latestMembers.findIndex(m => m.id === kickConfirmTarget?.id);
+    kickConfirmTarget = null;
+    document.getElementById('kick-confirm-overlay').hidden = true;
+    document.querySelectorAll('.btn-kick-member')[index]?.focus();
+  }
+
+  document.getElementById('kick-confirm-overlay').addEventListener('keydown', event => {
+    if (event.key === 'Escape') { event.preventDefault(); closeKickConfirm(); }
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      const cancel = document.getElementById('kick-confirm-cancel');
+      const submit = document.getElementById('kick-confirm-submit');
+      (document.activeElement === cancel ? submit : cancel).focus();
+    }
+  });
+
+  async function confirmKickMember() {
+    const member = kickConfirmTarget;
+    if (!member?.id || pendingKicks.has(member.id)) return;
+    closeKickConfirm();
+    pendingKicks.add(member.id);
+    renderMembers(latestMembers);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch(`/api/rooms/${encodeURIComponent(PIN)}/kick`, {
+        signal: controller.signal,
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ playerId: member.id })
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.message || 'Không thể loại thí sinh.');
+      renderMembers(latestMembers.filter(p => p.id !== member.id));
+    } catch (error) {
+      showStartError(error.message || 'Không thể kết nối máy chủ. Vui lòng thử lại.', 'Không thể loại thí sinh');
+    } finally {
+      clearTimeout(timeout);
+      pendingKicks.delete(member.id);
+      renderMembers(latestMembers);
+    }
   }
 
   /* ── ĐỒNG BỘ TRẠNG THÁI KHÓA PHÒNG ── */
@@ -355,7 +414,8 @@
   }
 
   /* ── XỬ LÝ: CHỦ PHÒNG BẤM "BẮT ĐẦU NGAY" ── */
-  function showStartError(message) {
+  function showStartError(message, title = 'Không thể bắt đầu') {
+    document.getElementById('start-error-title').textContent = title;
     document.getElementById('start-error-message').textContent = message;
     document.getElementById('start-error-overlay').hidden = false;
     document.getElementById('start-error-close').focus();

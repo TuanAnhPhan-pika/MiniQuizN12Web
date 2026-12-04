@@ -279,6 +279,7 @@ test('room.js multi-choice helpers, clock sync, scoring, ARIA checkboxes, XSS es
   const modRef = { exports: {} };
   const ctx2 = {
     ...context,
+    AbortController,
     module: modRef,
   };
   ctx2.window = ctx2;

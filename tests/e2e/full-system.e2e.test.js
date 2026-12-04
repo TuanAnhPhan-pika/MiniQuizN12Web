@@ -191,3 +191,65 @@ test('E2E-F02 [Playwright][Multiplayer Live Flow] Giáo viên mở phòng chờ 
     await ctx.close();
   }
 });
+test('E2E-F03 [Reconnect] A delayed old result cannot replace the active question after rejoining', { timeout: 25000 }, async () => {
+  const ctx = await startIsolatedServer();
+  let browser;
+  let releaseScore;
+  let pendingTimeout;
+  try {
+    const rm = ctx.roomsManager;
+    const room = await rm.createRoom({ hostUsername: 'reconnect_host', exam: {
+      questions: [1, 2].map(i => ({ text: `Reconnect Q${i}`, choices: ['A', 'B'], correct: 0, timeLimit: 60 })),
+    } });
+    const player = rm.addPlayer(room.pin, { nick: 'Reconnect' }).player;
+    browser = await launchBrowser();
+    const context = await browser.newContext();
+    await blockExternalFonts(context);
+    await context.addInitScript(({ pin, player }) => {
+      sessionStorage.setItem('mqc_my_player_id_' + pin, player.id);
+      sessionStorage.setItem('mqc_my_player_token_' + pin, player.playerToken);
+    }, { pin: room.pin, player });
+    const page = await context.newPage();
+    const url = `${ctx.baseUrl}/room.html?pin=${room.pin}&nick=Reconnect`;
+    rm.advanceQuestion(room.pin, 1, 'question');
+    await page.goto(url);
+    await page.waitForFunction(() => document.getElementById('question-text').textContent === 'Reconnect Q2');
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById('question-text').textContent === 'Reconnect Q2');
+
+    // Rejoin during the previous result phase, then delay its leaderboard response.
+    rm.advanceQuestion(room.pin, 0, 'result');
+    let signalPending;
+    const pending = new Promise(resolve => { signalPending = resolve; });
+    const scoreGate = new Promise(resolve => { releaseScore = resolve; });
+    let scoreRequests = 0;
+    await page.route('**/score', async route => {
+      if (++scoreRequests === 1) return route.continue(); // initial reconnect sync
+      const response = await route.fetch();
+      signalPending();
+      await scoreGate;
+      await route.fulfill({ response });
+    });
+    await page.reload();
+    await Promise.race([pending, new Promise((_, reject) => {
+      pendingTimeout = setTimeout(() => reject(new Error('Old result request was not observed')), 10000);
+    })]);
+    clearTimeout(pendingTimeout);
+    rm.advanceQuestion(room.pin, 1, 'question');
+    await page.waitForFunction(() => document.getElementById('question-text').textContent === 'Reconnect Q2');
+    const delayedResponse = page.waitForResponse(response => response.url().endsWith('/score'));
+    releaseScore();
+    await delayedResponse;
+    await page.waitForTimeout(200); // allow the old async callback to resume
+    assert.equal(await page.locator('#question-card').isVisible(), true);
+    assert.equal(await page.locator('#result-panel').evaluate(el => el.classList.contains('show')), false);
+    await page.locator('.choice-btn').first().click();
+    await page.waitForFunction(() => document.getElementById('question-meta').textContent === 'Đã ghi nhận đáp án');
+    assert.ok(rm.getRawRoom(room.pin).answers[1][player.id]);
+  } finally {
+    clearTimeout(pendingTimeout);
+    if (releaseScore) releaseScore();
+    if (browser) await browser.close();
+    await ctx.close();
+  }
+});

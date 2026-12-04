@@ -259,6 +259,7 @@ function getRoomForClient(pin, isHost = false) {
   if (isHost) {
     return {
       showLiveStats: room.showLiveStats !== false,
+      isArchived: room.isArchived === true,
       sessionId: room.sessionId,
       pin: room.pin,
       examId: room.examId,

@@ -472,6 +472,33 @@
     updateCorrectChoiceHighlight();
   }
 
+  function moveQuestion(idx, direction) {
+    const target = idx + direction;
+    if (!Number.isInteger(idx) || ![-1, 1].includes(direction) || idx < 0 ||
+        idx >= currentQuestions.length || target < 0 || target >= currentQuestions.length) return;
+    [currentQuestions[idx], currentQuestions[target]] = [currentQuestions[target], currentQuestions[idx]];
+    // Keep the edit form bound to the same question, including unsaved edits.
+    if (editingQuestionIndex === idx) editingQuestionIndex = target;
+    else if (editingQuestionIndex === target) editingQuestionIndex = idx;
+    if (editingQuestionIndex >= 0) {
+      document.getElementById('q-form-heading').textContent = '✏️ Chỉnh sửa câu hỏi ' + (editingQuestionIndex + 1);
+    }
+    renderQuestionsList();
+    const list = document.getElementById('questions-list');
+    const movedCard = list.children[target];
+    if (movedCard) {
+      const directionTitle = direction === 1 ? 'Di chuyển xuống' : 'Di chuyển lên';
+      const nextButton = movedCard.querySelector('button[title="' + directionTitle + '"]:not(:disabled)')
+        || movedCard.querySelector('button:not(:disabled)');
+      nextButton?.focus({ preventScroll: true });
+      // Scroll only the question list, keeping the moved question's heading in view.
+      list.scrollTo({
+        top: list.scrollTop + movedCard.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientTop,
+        behavior: 'smooth'
+      });
+    }
+  }
+
   function renderQuestionsList() {
     const listEl = document.getElementById('questions-list');
     document.getElementById('q-count-badge').textContent = currentQuestions.length + ' câu hỏi';
@@ -490,6 +517,8 @@
         + '<div class="q-item-top">'
         + '  <div class="q-item-title">Câu ' + (idx + 1) + ': ' + escapeHtml(q.text) + multiBadge + '</div>'
         + '  <div class="q-item-actions">'
+        + '    <button type="button" class="btn-q-icon" onclick="moveQuestion(' + idx + ', -1)" title="Di chuyển lên" aria-label="Di chuyển câu ' + (idx + 1) + ' lên" ' + (idx === 0 ? 'disabled' : '') + '>↑</button>'
+        + '    <button type="button" class="btn-q-icon" onclick="moveQuestion(' + idx + ', 1)" title="Di chuyển xuống" aria-label="Di chuyển câu ' + (idx + 1) + ' xuống" ' + (idx === currentQuestions.length - 1 ? 'disabled' : '') + '>↓</button>'
         + '    <button class="btn-q-icon" onclick="editQuestion(' + idx + ')" title="Chỉnh sửa">✏️</button>'
         + '    <button class="btn-q-icon" onclick="deleteQuestion(' + idx + ')" title="Xóa">🗑️</button>'
         + '  </div>'

@@ -115,10 +115,10 @@
 
 <!-- Modal thông báo khi phòng bị chủ phòng hủy -->
 <div class="cancelled-modal-overlay" id="cancelled-modal">
-  <div class="cancelled-modal-card">
+  <div class="cancelled-modal-card" role="alertdialog" aria-modal="true" aria-labelledby="guest-notice-title" aria-describedby="guest-notice-message">
     <div class="cancelled-modal-icon">🚫</div>
-    <div class="cancelled-modal-title">Thông báo</div>
-    <div class="cancelled-modal-desc">Phòng thi đã bị hủy</div>
+    <div class="cancelled-modal-title" id="guest-notice-title">Thông báo</div>
+    <div class="cancelled-modal-desc" id="guest-notice-message">Phòng thi đã bị hủy</div>
     <button class="btn-cancelled-ok" onclick="confirmExitAfterCancelled()">Quay về trang chính</button>
   </div>
 </div>

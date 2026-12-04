@@ -49,6 +49,10 @@
 <!-- ── MAIN CONTENT ── -->
 <main class="monitor-main">
   <div class="monitor-quiz-container">
+    <div id="host-network-warning" role="status" hidden style="padding:12px; background:#fffbeb; color:#92400e; border-radius:10px; margin-bottom:12px;">
+      <span id="host-network-message"></span>
+      <button type="button" id="host-network-retry" onclick="retryHostTransition()">Thử lại</button>
+    </div>
 
     <!-- 1. THANH THỜI GIAN ĐẾM NGƯỢC CÂU HỎI -->
     <div class="monitor-timer-wrap" id="timer-wrapper">
