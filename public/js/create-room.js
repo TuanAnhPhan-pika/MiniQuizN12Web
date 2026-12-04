@@ -832,6 +832,7 @@
         return;
       }
       sessionStorage.removeItem('mqc_assigned_exam');
+      window.MQC_Analytics?.track('room_created');
       serverPin = data.pin;
       roomData = {
         ...roomPayload,

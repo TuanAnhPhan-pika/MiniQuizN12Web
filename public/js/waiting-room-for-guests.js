@@ -177,6 +177,7 @@
         const data = await res.json();
         if (data.success) {
           joinedServerRoom = true;
+          if (!isHost) window.MQC_Analytics?.trackOnce('room_joined', PIN + '_' + data.player?.id);
           if (data.player && data.player.playerToken) {
             sessionStorage.setItem('mqc_my_player_token_' + PIN, data.player.playerToken);
           }

@@ -1151,6 +1151,7 @@ async function saveHistoryRecord(sorted, yourRank) {
       body: JSON.stringify(payload)
     });
     if (!response.ok) throw new Error('History save failed: HTTP ' + response.status);
+    window.MQC_Analytics?.trackOnce('quiz_completed', gameSessionId || historySubmissionId || PIN);
   } catch (err) {
     historySaved = false;
     console.warn('Lưu lịch sử không thành công:', err);

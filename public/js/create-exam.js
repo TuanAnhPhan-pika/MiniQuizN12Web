@@ -1876,6 +1876,8 @@
       const data = await res.json().catch(() => null);
       if (!res.ok || (data && data.success === false)) {
         showToast('⚠️ ' + (data?.message || 'Không thể lưu đề thi lên máy chủ!'));
+      } else if (data?.success) {
+        window.MQC_Analytics?.trackOnce('exam_saved', exam.id);
       }
       return data;
     } catch (err) {
