@@ -1,12 +1,35 @@
 const { Pool } = require('pg');
+const fs = require('node:fs');
+const path = require('node:path');
+const tls = require('node:tls');
 
 let pool = null;
 
+function getSslConfig(host) {
+  const normalizedHost = String(host).replace(/^\[|\]$/g, '').toLowerCase();
+  if (['localhost', '127.0.0.1', '::1'].includes(normalizedHost) || normalizedHost.startsWith('/')) return false;
+  const caPath = process.env.DATABASE_SSL_CA_FILE || path.join(__dirname, 'certs', 'supabase-root-2021.crt');
+  const ca = fs.readFileSync(caPath, 'utf8');
+  return { rejectUnauthorized: true, ca: [...tls.rootCertificates, ca] };
+}
+
 function getPoolConfig() {
   if (process.env.DATABASE_URL) {
+    let url;
+    try {
+      url = new URL(process.env.DATABASE_URL);
+      if (!['postgres:', 'postgresql:'].includes(url.protocol)) throw new Error();
+    } catch {
+      throw new Error('DATABASE_URL phải là PostgreSQL URI hợp lệ.');
+    }
+    const host = url.searchParams.get('host') || url.hostname;
+    // pg reparses SSL query parameters and would replace our verified CA config.
+    for (const key of ['ssl', 'sslmode', 'sslcert', 'sslkey', 'sslrootcert', 'sslnegotiation', 'uselibpqcompat']) {
+      url.searchParams.delete(key);
+    }
     return {
-      connectionString: process.env.DATABASE_URL,
-      ssl: process.env.DATABASE_URL.includes('localhost') ? false : { rejectUnauthorized: false },
+      connectionString: url.toString(),
+      ssl: getSslConfig(host),
       max: 20,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 10000,
@@ -22,9 +45,10 @@ function getPoolConfig() {
     user: process.env.SQL_USER || process.env.PGUSER || 'postgres',
     password: process.env.SQL_PASSWORD || process.env.PGPASSWORD || '',
     database: process.env.SQL_DB_NAME || process.env.PGDATABASE || 'postgres',
+    ssl: getSslConfig(host),
     max: 20,
     idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 10000,
+    connectionTimeoutMillis: 10000,
   };
 }
 

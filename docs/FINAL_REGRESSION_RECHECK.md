@@ -1,5 +1,7 @@
 # Kiểm tra lại toàn bộ — 04/12/2026
 
+> Cập nhật TLS: đã cấu hình CA Supabase và bật xác minh chứng chỉ trong code; kết nối DB thật chỉ đọc xác nhận TLS 1.3, chứng chỉ hợp lệ; bộ test **656/656 Pass**. Xem `docs/POSTGRES_TLS.md`. Phần TLS chưa xử lý bên dưới là hồ sơ trước sửa; bản mới chưa push/deploy.
+
 ## Kết quả
 
 - `npm run test:all`: **654/654 Pass** (480 cũ + 174 mở rộng), **0 Fail/Skip/Cancel**, syntax Pass. Trong tổng có **51 Playwright E2E**, 22 audit gốc và **56 EDGE**.

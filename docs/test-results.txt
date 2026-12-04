@@ -1,3 +1,18 @@
+=== KET QUA MOI NHAT 2026-12-04 - POSTGRES TLS ===
+Lenh: npm run test:all
+Syntax PASS; legacy 482/482 Pass; extended 174/174 Pass
+Tong 656/656 Pass / 0 Fail / 0 Skip / 0 Cancel; gom 51 Playwright E2E.
+TLS config/DB-layer file: 13/13 Pass, 2 test TLS moi.
+DB that: npm run db:check-tls -> success=true, encrypted=true,
+certificateVerified=true, protocol=TLSv1.3, cipher=TLS_AES_256_GCM_SHA384.
+Chi SELECT 1; khong migration, khong ghi du lieu app/DB.
+CA Supabase Root 2021 bundled src/db/certs/supabase-root-2021.crt.
+Remote rejectUnauthorized=true; chan tham so URL ghi de SSL; local/socket giu nguyen.
+Khong do lai coverage; chua push/deploy TLS; chua bat Enforce SSL tren Supabase.
+Chi tiet: docs/POSTGRES_TLS.md; log local ignored review-tls-config.log, review-tls-all.log.
+
+=== LICH SU CAC LUOT TRUOC ===
+
 === KET QUA MOI NHAT 2026-12-04 - FINAL REGRESSION RECHECK ===
 Lenh: npm run test:all
 Syntax PASS; legacy 480/480 Pass; extended 174/174 Pass

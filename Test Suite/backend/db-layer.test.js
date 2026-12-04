@@ -47,7 +47,8 @@ test('pool.js configures SSL correctly for localhost vs remote DATABASE_URL and 
     DATABASE_URL: 'postgresql://postgres:pw@aws-0-ap.pooler.supabase.com:5432/postgres',
   });
   remotePool.getPool();
-  assert.deepEqual(plain(captured[1].ssl), { rejectUnauthorized: false });
+  assert.equal(captured[1].ssl.rejectUnauthorized, true);
+  assert.ok(captured[1].ssl.ca.includes(fs.readFileSync('src/db/certs/supabase-root-2021.crt', 'utf8')));
 
   const unixPool = load('src/db/pool.js', { pg: { Pool: FakePool } }, '', {
     SQL_HOST: '/cloudsql/proj:region:inst',
@@ -57,6 +58,53 @@ test('pool.js configures SSL correctly for localhost vs remote DATABASE_URL and 
   unixPool.getPool();
   assert.equal(captured[2].host, '/cloudsql/proj:region:inst');
   assert.equal(captured[2].port, undefined);
+  assert.equal(captured[2].ssl, false);
+});
+
+test('TLS: URL SSL overrides cannot disable verification after the real pg driver parses the config', () => {
+  const { Client } = require('pg');
+  let config;
+  class FakePool { constructor(value) { config = value; } on() {} }
+  const certificate = fs.readFileSync('src/db/certs/supabase-root-2021.crt', 'utf8');
+  for (const query of ['sslmode=no-verify', 'sslmode=disable', 'ssl=0', 'sslmode=require&uselibpqcompat=true',
+    'sslrootcert=missing.crt&sslcert=missing.crt&sslkey=missing.key', 'sslnegotiation=direct']) {
+    const mod = load('src/db/pool.js', { pg: { Pool: FakePool } }, '', {
+      DATABASE_URL: 'postgresql://test:contains-localhost@db.example.com:5432/quiz?' + query + '&application_name=tls-test',
+    });
+    mod.getPool();
+    const actual = new Client(config).connectionParameters;
+    assert.equal(actual.ssl.rejectUnauthorized, true);
+    assert.ok(actual.ssl.ca.includes(certificate));
+    assert.equal(actual.host, 'db.example.com');
+    assert.equal(new URL(config.connectionString).searchParams.get('application_name'), 'tls-test');
+  }
+  for (const host of ['localhost', '127.0.0.1', '[::1]']) {
+    load('src/db/pool.js', { pg: { Pool: FakePool } }, '', { DATABASE_URL: `postgresql://test:pw@${host}/quiz` }).getPool();
+    assert.equal(new Client(config).connectionParameters.ssl, false);
+  }
+  load('src/db/pool.js', { pg: { Pool: FakePool } }, '', {
+    DATABASE_URL: 'postgresql://test:pw@localhost/quiz?host=db.example.com&sslmode=disable',
+  }).getPool();
+  assert.equal(new Client(config).connectionParameters.ssl.rejectUnauthorized, true);
+});
+
+test('TLS: Supabase CA is valid and split remote config verifies certificates; bad CA/URI fails closed', () => {
+  const { X509Certificate } = require('node:crypto');
+  const certificate = fs.readFileSync('src/db/certs/supabase-root-2021.crt', 'utf8');
+  const ca = new X509Certificate(certificate);
+  assert.equal(ca.ca, true); assert.equal(ca.verify(ca.publicKey), true);
+  assert.ok(Date.parse(ca.validFrom) < Date.now()); assert.ok(Date.parse(ca.validTo) > Date.now());
+  assert.equal(ca.fingerprint256, '80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA');
+  let config;
+  class FakePool { constructor(value) { config = value; } on() {} }
+  load('src/db/pool.js', { pg: { Pool: FakePool } }, '', { SQL_HOST: 'db.example.com' }).getPool();
+  assert.equal(config.ssl.rejectUnauthorized, true); assert.ok(config.ssl.ca.includes(certificate));
+  assert.throws(() => load('src/db/pool.js', { pg: { Pool: FakePool } }, '', {
+    SQL_HOST: 'db.example.com', DATABASE_SSL_CA_FILE: 'missing-ca-file.crt',
+  }).getPool(), /ENOENT/);
+  assert.throws(() => load('src/db/pool.js', { pg: { Pool: FakePool } }, '', {
+    DATABASE_URL: 'not-a-uri-with-a-sensitive-password',
+  }).getPool(), /^Error: DATABASE_URL phải là PostgreSQL URI hợp lệ\./);
 });
 
 test('pool.js withTransaction commits on success and rolls back + releases client on error', async () => {

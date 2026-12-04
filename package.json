@@ -29,7 +29,8 @@
     "test:browser:login": "node \"Test Suite/browser/browser-login.js\" --mock",
     "test:browser:security": "node \"Test Suite/browser/browser-security.js\"",
     "test:browser": "npm run test:browser:login && npm run test:browser:security",
-    "test:audit:edge": "node --test tests/integration/edge-flows-audit.integration.test.js tests/e2e/edge-flows-audit.e2e.test.js"
+    "test:audit:edge": "node --test tests/integration/edge-flows-audit.integration.test.js tests/e2e/edge-flows-audit.e2e.test.js",
+    "db:check-tls": "node scripts/check-db-tls.js"
   },
   "engines": {
     "node": ">=18.0.0"

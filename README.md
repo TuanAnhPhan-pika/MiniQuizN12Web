@@ -34,3 +34,10 @@ npm install
 - `tests/e2e/`: Kiểm thử trình duyệt thật bằng Playwright (`auth.e2e.test.js`, `full-system.e2e.test.js` đa ngữ cảnh Giáo viên + Thí sinh).
 - Bộ nghiệp vụ mới được chia thành `exam-editor`, `exam-import`, `library-permissions`, `room-management`, `scoring-history`, `account-session` (đuôi `.e2e.test.js`). Tài khoản/đề/phòng được chuẩn bị độc lập, thao tác nghiệp vụ qua UI; API/DB được dùng thêm để xác nhận dữ liệu và quyền. Kết quả, hồ sơ lỗi và bản sửa tại `docs/E2E_BUSINESS_RESULTS.md`.
 - `docs/`: Tài liệu kế hoạch kiểm thử, bảng test case và hồ sơ lỗi (`TEST_PLAN.md`, `TEST_CASES.md`, `BUGS.md`, `test-results.txt`).
+
+
+## TLS PostgreSQL
+
+DB từ xa xác minh chứng chỉ TLS bằng trust store Node và CA Supabase được đóng gói trong `src/db/certs/`. Không cần chỉnh DATABASE_URL để thêm sslmode; tham số SSL trong URL không được ghi đè cấu hình ứng dụng. Localhost và Unix socket giữ chế độ local hiện có.
+
+Chạy `npm run db:check-tls` để kiểm tra kết nối thật bằng SELECT 1 (chỉ đọc, không migration). Chi tiết cấu hình, chứng chỉ và triển khai: [docs/POSTGRES_TLS.md](docs/POSTGRES_TLS.md).

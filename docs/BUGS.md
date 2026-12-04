@@ -1,5 +1,7 @@
 # Hồ sơ Lỗi & Khắc phục Toàn Hệ thống (Bug & Hardening Report) — MiniQuizN12Web
 
+> Đã xử lý TLS trong code bằng CA Supabase người dùng cung cấp: verify chứng chỉ mặc định cho DB từ xa; test **656/656 Pass**, kết nối DB thật TLSv1.3/certificateVerified=true. Xem `docs/POSTGRES_TLS.md`; chưa push/deploy bản TLS.
+
 > Kiểm tra lại mới nhất: **654/654 Pass**, **56 EDGE**, browser riêng và coverage gate Pass. Còn điểm cấu hình TLS DB và game state RAM cần xác nhận trước triển khai; xem `docs/FINAL_REGRESSION_RECHECK.md`. Các mốc bên dưới là lịch sử.
 
 > Cập nhật cuối: **651/651 Pass**, **53 EDGE**, sau sửa quyền shared_by của bản sao private và xác thực phiên/password từ DB giữa hai HTTP server. Xem `docs/FINAL_AUTHORIZATION_REVIEW.md`; dữ liệu bên dưới là các mốc trước.
