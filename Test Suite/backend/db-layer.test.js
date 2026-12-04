@@ -107,6 +107,56 @@ test('TLS: Supabase CA is valid and split remote config verifies certificates; b
   }).getPool(), /^Error: DATABASE_URL phải là PostgreSQL URI hợp lệ\./);
 });
 
+test('pool.js explicit SQL_HOST fallback drains old pool once and keeps TLS on remote fallback', async () => {
+  for (const host of ['/cloudsql/project:region:instance', 'fallback.example.com']) {
+    const pools = [];
+    class FakePool {
+      constructor(config) { this.config = config; this.ends = 0; pools.push(this); }
+      on() {}
+      async end() { this.ends++; throw new Error('Old failed pool cannot close cleanly'); }
+    }
+    const db = load('src/db/pool.js', { pg: { Pool: FakePool } }, '', {
+      DATABASE_URL: 'postgresql://user:pw@primary.example.com/quiz?sslmode=no-verify',
+      SQL_HOST: host, SQL_USER: 'fallback-user', SQL_DB_NAME: 'fallback-db', SQL_PORT: '5433',
+    });
+    const primary = db.getPool();
+    assert.equal(primary.config.ssl.rejectUnauthorized, true);
+    assert.equal(await db.fallbackToSqlHost(), true);
+    const replacement = db.getPool();
+    assert.notEqual(replacement, primary); assert.equal(primary.ends, 1);
+    assert.equal(replacement.config.connectionString, undefined);
+    assert.equal(replacement.config.host, host); assert.equal(replacement.config.user, 'fallback-user');
+    assert.equal(replacement.config.database, 'fallback-db');
+    if (host.startsWith('/')) {
+      assert.equal(replacement.config.ssl, false); assert.equal(replacement.config.port, undefined);
+    } else {
+      assert.equal(replacement.config.ssl.rejectUnauthorized, true);
+      assert.ok(replacement.config.ssl.ca.includes(fs.readFileSync('src/db/certs/supabase-root-2021.crt', 'utf8')));
+      assert.equal(replacement.config.port, 5433);
+    }
+    assert.equal(await db.fallbackToSqlHost(), false);
+    assert.equal(db.getPool(), replacement); assert.equal(pools.length, 2);
+  }
+});
+
+test('pool.js SQL_HOST fallback is explicit, needs SQL_HOST and does not replay a failed write', async () => {
+  let writes = 0; let ends = 0;
+  class FakePool {
+    constructor(config) { this.config = config; }
+    on() {}
+    async query() { writes++; throw new Error('write failed'); }
+    async end() { ends++; }
+  }
+  const env = { DATABASE_URL: 'postgresql://user:pw@primary.example.com/quiz' };
+  const db = load('src/db/pool.js', { pg: { Pool: FakePool } }, '', env);
+  const original = db.getPool();
+  assert.equal(await db.fallbackToSqlHost(), false); assert.equal(db.getPool(), original); assert.equal(ends, 0);
+  env.SQL_HOST = 'fallback.example.com';
+  await assert.rejects(db.query('INSERT INTO sample VALUES (1)'), /write failed/);
+  assert.equal(writes, 1); assert.equal(ends, 0); assert.equal(db.getPool(), original);
+  assert.equal(await db.fallbackToSqlHost(), true); assert.equal(ends, 1);
+});
+
 test('pool.js withTransaction commits on success and rolls back + releases client on error', async () => {
   const commands = [];
   let released = 0;

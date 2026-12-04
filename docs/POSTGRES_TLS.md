@@ -36,3 +36,20 @@ CA là chứng chỉ gốc công khai, không phải private key hoặc mật kh
 Sau khi deploy bản này và xác nhận kết nối thành công trên Cloud Run, bật Enforce SSL trong Supabase → Database → Settings → SSL Configuration để từ chối client không dùng SSL. Bật enforcement và xác minh CA phía client là hai phần bổ sung nhau; xem [Supabase SSL enforcement](https://supabase.com/docs/guides/platform/ssl-enforcement).
 
 Lượt này chưa push/deploy, chưa thay nút SSL enforcement trong Supabase và chưa chạy migration production. Không thay đổi cách lưu game state trong RAM. Khi CA hết hạn/được thay thế, cập nhật certificate và kiểm chứng kết nối lại.
+
+
+## Gộp tương thích AI Studio SQL_HOST fallback
+
+Bản gộp giữ `forceSqlHost`, `getSqlHostConfig()` và export `fallbackToSqlHost()` từ file AI Studio người dùng cung cấp, đồng thời giữ CA và xác minh TLS mới.
+
+- Mặc định ưu tiên DATABASE_URL.
+- Caller chủ động gọi `await fallbackToSqlHost()` khi đã có SQL_HOST: pool cũ được end, lần getPool tiếp theo dùng SQL_HOST; gọi lại trả false, không tạo chuyển đổi lặp.
+- Thiếu SQL_HOST thì không chuyển, không đóng pool đang dùng.
+- SQL_HOST từ xa vẫn xác minh TLS; Unix socket/local giữ đường kết nối hiện có.
+- Không tự retry hoặc chuyển DB trong `query`/`withTransaction`, không phát lại câu ghi dữ liệu sau lỗi.
+- Trong checkout local, tìm kiếm không có caller startup nào đang gọi hàm này. Thêm export để tương thích caller phía AI Studio không có nghĩa app tự đổi DB khi query lỗi. Không thêm logic chọn DB tự động ở server.
+
+Test cấu hình bao gồm đổi pool đúng một lần, không đổi khi thiếu SQL_HOST, lỗi end pool cũ, TLS remote fallback, Unix socket và không replay failed write. Kiểm tra DB thật chỉ đọc vẫn xác nhận TLSv1.3/certificateVerified=true trên DATABASE_URL hiện có; chưa thử kết nối thật SQL_HOST của môi trường AI Studio.
+
+
+Kiểm chứng bản gộp: DB-layer 15/15 Pass; `npm run test:all` **658/658 Pass** (484 legacy + 174 extended), 0 Fail/Skip/Cancel; DB thật `npm run db:check-tls` vẫn xác minh thành công TLSv1.3. Log local ignored: review-pool-merge.log và review-pool-merge-all.log.

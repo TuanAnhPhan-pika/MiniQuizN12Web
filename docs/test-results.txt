@@ -1,3 +1,15 @@
+=== KET QUA MOI NHAT 2026-12-04 - GOM AI STUDIO SQL_HOST FALLBACK + TLS ===
+Lenh: npm run test:all
+Syntax PASS; legacy 484/484 Pass; extended 174/174 Pass
+Tong 658/658 Pass / 0 Fail / 0 Skip / 0 Cancel; gom 51 Playwright E2E.
+DB-layer file 15/15 Pass; them 2 test fallback explicit, khong replay failed write, TLS giu nguyen.
+DB that chi doc: npm run db:check-tls -> TLSv1.3, certificateVerified=true.
+Giu getSqlHostConfig/forceSqlHost/fallbackToSqlHost cua ban AI Studio va CA TLS moi.
+Checkout local chua co caller startup fallback; khong tu doi DB khi query/transaction loi.
+Chi tiet docs/POSTGRES_TLS.md; logs review-pool-merge.log, review-pool-merge-all.log.
+
+=== LICH SU CAC LUOT TRUOC ===
+
 === KET QUA MOI NHAT 2026-12-04 - POSTGRES TLS ===
 Lenh: npm run test:all
 Syntax PASS; legacy 482/482 Pass; extended 174/174 Pass

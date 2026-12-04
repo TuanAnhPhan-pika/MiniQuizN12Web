@@ -4,6 +4,7 @@ const path = require('node:path');
 const tls = require('node:tls');
 
 let pool = null;
+let forceSqlHost = false;
 
 function getSslConfig(host) {
   const normalizedHost = String(host).replace(/^\[|\]$/g, '').toLowerCase();
@@ -14,7 +15,7 @@ function getSslConfig(host) {
 }
 
 function getPoolConfig() {
-  if (process.env.DATABASE_URL) {
+  if (process.env.DATABASE_URL && !forceSqlHost) {
     let url;
     try {
       url = new URL(process.env.DATABASE_URL);
@@ -36,6 +37,10 @@ function getPoolConfig() {
     };
   }
 
+  return getSqlHostConfig();
+}
+
+function getSqlHostConfig() {
   const host = process.env.SQL_HOST || process.env.PGHOST || '127.0.0.1';
   const isUnixSocket = host.startsWith('/');
 
@@ -50,6 +55,19 @@ function getPoolConfig() {
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 10000,
   };
+}
+
+// Explicit compatibility hook for AI Studio startup recovery. Never retry writes
+// or switch databases automatically after a query/transaction failure.
+async function fallbackToSqlHost() {
+  if (forceSqlHost || !process.env.SQL_HOST) return false;
+  forceSqlHost = true;
+  if (pool) {
+    const oldPool = pool;
+    pool = null;
+    try { await oldPool.end(); } catch {}
+  }
+  return true;
 }
 
 function getPool() {
@@ -100,4 +118,5 @@ module.exports = {
   getPool,
   query,
   withTransaction,
+  fallbackToSqlHost,
 };
