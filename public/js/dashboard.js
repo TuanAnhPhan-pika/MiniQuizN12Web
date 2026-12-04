@@ -67,6 +67,12 @@
       const res = await fetch(`/api/rooms/${encodeURIComponent(pin)}?check=1`);
       if (res.ok) {
         const data = await res.json();
+        if (data.finished || data.room?.status === 'finished') {
+          document.getElementById('error-msg').textContent = '❌ Phòng đã kết thúc';
+          document.getElementById('error-msg').classList.add('show');
+          pinInput.style.borderColor = '#D32F2F';
+          return;
+        }
         if (data.locked) {
           document.getElementById('error-msg').textContent = '❌ Phòng thi đang khóa, không thể vào';
           document.getElementById('error-msg').classList.add('show');
@@ -96,6 +102,12 @@
         const customRooms = JSON.parse(localStorage.getItem('mqc_custom_rooms') || '{}');
         const room = customRooms[pin];
         if (room) {
+          if (room.status === 'finished') {
+            document.getElementById('error-msg').textContent = '❌ Phòng đã kết thúc';
+            document.getElementById('error-msg').classList.add('show');
+            pinInput.style.borderColor = '#D32F2F';
+            return;
+          }
           if (room.isLocked) {
             document.getElementById('error-msg').textContent = '❌ Phòng thi đang khóa, không thể vào';
             document.getElementById('error-msg').classList.add('show');

@@ -45,6 +45,26 @@ test('home: PIN masking, joining, avatars, authenticated header and logout', asy
   await w.logoutOnHome(); assert.equal(w.MQC_Auth.getToken(), '');
   assert.equal(d.getElementById('login-modal').classList.contains('show'), true);
 });
+for (const pageName of ['home', 'dashboard']) {
+  for (const mode of ['api', 'legacy-api', 'cached']) {
+    test(`${pageName}: finished room takes precedence over locked/full (${mode})`, async t => {
+      const finishedRoom = { status: 'finished', isLocked: true, capacity: 1 };
+      const response = mode === 'cached' ? new Error('offline')
+        : mode === 'legacy-api' ? { success: true, room: finishedRoom, full: true, locked: true }
+        : { success: false, finished: true, full: true, locked: true };
+      const p = await page(t, pageName, { '/api/rooms/246-579?check=1': response });
+      const d = p.window.document;
+      p.window.localStorage.setItem('mqc_custom_rooms', JSON.stringify({ '246-579': finishedRoom }));
+      p.window.localStorage.setItem('mqc_waiting_players_246-579', JSON.stringify([{ nick: 'Full' }]));
+      d.getElementById('pin-input').value = '246-579';
+      await p.window.handleJoin();
+      assert.equal(d.getElementById('error-msg').textContent, '❌ Phòng đã kết thúc');
+      assert.equal(d.getElementById('error-msg').classList.contains('show'), true);
+      assert.equal(d.getElementById('step-nick').style.display, 'none');
+    });
+  }
+}
+
 for (const mode of ['locked', 'full', 'missing', 'offline']) {
   test('home: blocks room ' + mode, async t => {
     const p = await page(t, 'home', { '/api/rooms/246-579?check=1': mode === 'offline' ? new Error('offline') : { [mode]: true } });

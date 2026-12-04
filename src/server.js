@@ -1516,6 +1516,10 @@ async function handleHttpRequest(req, res) {
 
     // Kiểm tra nhanh điều kiện vào phòng
     if (parsedUrl.searchParams.get('check') === '1') {
+      if (rawRoom.status === 'finished') {
+        sendJSON(res, 200, { success: false, finished: true, message: 'Phòng đã kết thúc' });
+        return;
+      }
       if (rawRoom.isLocked) {
         sendJSON(res, 200, { success: false, locked: true, message: 'Phòng thi đang khóa, không thể vào' });
         return;

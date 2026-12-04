@@ -26,6 +26,35 @@ async function registerAndGetCookie(baseUrl, username) {
   return res.cookieHeader;
 }
 
+test('room preflight reports finished before full or locked without hiding final results', async () => {
+  const ctx = await startIsolatedServer();
+  try {
+    const cookie = await registerAndGetCookie(ctx.baseUrl, 'host_finished');
+    const created = await apiRequest(ctx.baseUrl, 'POST', '/api/rooms', {
+      cookie, body: { title: 'Finished full room', capacity: 1, questions: ROOM_QUESTIONS },
+    });
+    assert.equal(created.status, 200);
+    const pin = created.json.pin;
+    const joined = await apiRequest(ctx.baseUrl, 'POST', `/api/rooms/${pin}/join`, { body: { nick: 'Full' } });
+    assert.equal(joined.json.success, true);
+    const room = ctx.roomsManager.getRawRoom(pin);
+    room.status = 'finished';
+    for (const locked of [false, true]) {
+      room.isLocked = locked;
+      const checked = await apiRequest(ctx.baseUrl, 'GET', `/api/rooms/${pin}?check=1`);
+      assert.equal(checked.status, 200);
+      assert.equal(checked.json.success, false);
+      assert.equal(checked.json.finished, true);
+      assert.equal(checked.json.message, 'Phòng đã kết thúc');
+      assert.equal(checked.json.full, undefined);
+      assert.equal(checked.json.locked, undefined);
+    }
+    const result = await apiRequest(ctx.baseUrl, 'GET', `/api/rooms/${pin}`);
+    assert.equal(result.status, 200);
+    assert.equal(result.json.room.status, 'finished');
+  } finally { await ctx.close(); }
+});
+
 test('HTTP room creation inherits 10s exam setting for host and guest', async () => {
   const ctx = await startIsolatedServer();
   try {
