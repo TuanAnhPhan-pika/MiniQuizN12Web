@@ -46,7 +46,11 @@ async function fixture(t) {
     });
     const page = await bc.newPage();
     if (failInitialRead) {
-      await page.route(`${ctx.baseUrl}/api/rooms/${room.pin}`, route => route.fulfill({ status: 503, json: { success: false } }), { times: 1 });
+      // First read verifies access; fail the controller's subsequent initialization read.
+      let reads = 0;
+      await page.route(`${ctx.baseUrl}/api/rooms/${room.pin}`, route => ++reads === 2
+        ? route.fulfill({ status: 503, json: { success: false } })
+        : route.continue(), { times: 2 });
     }
     await page.goto(`${ctx.baseUrl}/${waiting ? 'waiting-for-host' : 'host-monitor'}.html?pin=${room.pin}`);
     if (failInitialRead) await page.locator('#host-network-warning').waitFor({ state: 'visible' });

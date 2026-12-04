@@ -1714,7 +1714,7 @@ async function handleHttpRequest(req, res) {
 
     // [GET] /api/rooms/:pin (Phục vụ thông tin phòng - bảo mật sanitized)
     const clientRoom = roomsManager.getRoomForClient(pin, isHost);
-    sendJSON(res, 200, { success: true, room: clientRoom });
+    sendJSON(res, 200, { success: true, canControl: isHost, room: clientRoom });
     return;
   }
 

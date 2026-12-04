@@ -463,3 +463,20 @@ body.dark .auth-tab.active {
   border-radius: 10px;
   font-size: 0.95rem;
 }
+/* Retry permission checks on both host pages. */
+.host-access-retry {
+  display: block;
+  margin: 20px auto 0;
+  padding: 11px 24px;
+  border: 0;
+  border-radius: 12px;
+  background: #dc2626;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #991b1b;
+}
+.host-access-retry[hidden] { display: none; }
+.host-access-retry:hover { background: #b91c1c; }
+.host-access-retry:focus-visible { outline: 3px solid #fca5a5; outline-offset: 4px; }
