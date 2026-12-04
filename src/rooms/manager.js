@@ -130,6 +130,8 @@ async function createRoom({ pin: requestedPin, hostUsername, exam, capacity = 40
     .filter(q => q && typeof q === 'object' && !Array.isArray(q))
     .map(q => ({
       ...q,
+      // Resolve once so both clients, scoring and server deadlines use the exam setting.
+      timeLimit: q.timeLimit ?? safeExam.timePerQ ?? safeExam.time_per_q ?? 15,
       choices: Array.isArray(q.choices) ? q.choices : [],
     }));
   const hostToken = crypto.randomBytes(32).toString('hex');

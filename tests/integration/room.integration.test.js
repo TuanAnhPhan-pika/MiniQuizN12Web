@@ -26,6 +26,30 @@ async function registerAndGetCookie(baseUrl, username) {
   return res.cookieHeader;
 }
 
+test('HTTP room creation inherits 10s exam setting for host and guest', async () => {
+  const ctx = await startIsolatedServer();
+  try {
+    const cookie = await registerAndGetCookie(ctx.baseUrl, 'host_timing');
+    const { timeLimit, ...question } = ROOM_QUESTIONS[0];
+    for (const payload of [
+      { questions: [question], timePerQ: 10 },
+      { exam: { questions: [question], timePerQ: 10 } },
+    ]) {
+      const created = await apiRequest(ctx.baseUrl, 'POST', '/api/rooms', {
+        cookie, body: { title: '10 second room', ...payload },
+      });
+      assert.equal(created.status, 200);
+      assert.equal(created.json.room.questions[0].timeLimit, 10);
+      const guest = await apiRequest(ctx.baseUrl, 'GET', `/api/rooms/${created.json.pin}`);
+      assert.equal(guest.status, 200);
+      assert.equal(guest.json.room.questions[0].timeLimit, 10);
+      assert.equal(guest.json.room.questionDeadline - guest.json.room.questionStartedAt, 10_000);
+    }
+  } finally {
+    await ctx.close();
+  }
+});
+
 test('TC-10 [Integration][Phân vùng tương đương] Luồng tạo phòng, tham gia (ẩn đáp án/token), bắt đầu, nộp bài và xem bảng xếp hạng', async () => {
   const ctx = await startIsolatedServer();
   try {

@@ -63,6 +63,46 @@ test('createRoom generates natural unique PINs, allows own PIN restore and block
   assert.equal(rA2.title, 'V2');
 });
 
+test('room inherits exam time for timers, scoring and answer deadline without changing explicit question limits', async () => {
+  const clock = { now: 1_700_000_000_000 };
+  const rooms = loadRooms(clock);
+  const exam = { timePerQ: 10, questions: [
+    { text: 'Inherited', choices: ['A', 'B'], correct: 0 },
+    { text: 'Explicit', choices: ['A', 'B'], correct: 0, timeLimit: 30 },
+  ] };
+  const room = await rooms.createRoom({ hostUsername: 'teacher', exam });
+  const player = rooms.addPlayer(room.pin, { nick: 'An' }).player;
+  rooms.advanceQuestion(room.pin, 0, 'question');
+  for (const isHost of [true, false]) {
+    const state = rooms.getRoomForClient(room.pin, isHost);
+    assert.equal(state.questions[0].timeLimit, 10);
+    assert.equal(state.questions[1].timeLimit, 30);
+    assert.equal(state.questionDeadline - state.questionStartedAt, 10_000);
+  }
+  assert.equal(exam.questions[0].timeLimit, undefined, 'Do not mutate source exam');
+  clock.now += 5_000;
+  const accepted = rooms.submitAnswer(room.pin, {
+    playerId: player.id, playerToken: player.playerToken, qIdx: 0, choice: 0,
+  });
+  assert.equal(accepted.success, true);
+  assert.equal(rooms.getLeaderboard(room.pin, true)[0].score, 75);
+  const latePlayer = rooms.addPlayer(room.pin, { nick: 'Binh' }).player;
+  clock.now += 7_001;
+  const late = rooms.submitAnswer(room.pin, {
+    playerId: latePlayer.id, playerToken: latePlayer.playerToken, qIdx: 0, choice: 0,
+  });
+  assert.equal(late.success, false, 'Reject after inherited 10s limit, not the old 15s default');
+  assert.equal(rooms.getLeaderboard(room.pin, true).find(p => p.id === latePlayer.id).score, 0);
+});
+
+test('room uses legacy 15s default when exam and question have no time setting', async () => {
+  const rooms = loadRooms();
+  const room = await rooms.createRoom({ hostUsername: 'teacher', exam: {
+    questions: [{ text: 'Legacy', choices: ['A', 'B'], correct: 0 }],
+  } });
+  assert.equal(room.questions[0].timeLimit, 15);
+});
+
 test('cleanupExpiredRooms evicts rooms older than 4 hours and updates countActiveRoomsByHost', async () => {
   const clock = { now: 1_700_000_000_000 };
   const rooms = loadRooms(clock);
