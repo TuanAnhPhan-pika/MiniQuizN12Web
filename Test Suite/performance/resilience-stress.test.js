@@ -128,8 +128,12 @@ function makeResilienceHarness(t, opts = {}) {
       dbUsers.set(lower, u);
       return u;
     },
-    async saveSession() {},
-    async deleteSession() {},
+    async getSession(token) {
+      if (failDbNow) throw new Error('Simulated DB outage');
+      const s = dbSessions.get(token); return s && s.expiresAt > (clock ? clock.now : Date.now()) ? s : null;
+    },
+    async saveSession(token, username, expiresAt) { dbSessions.set(token, { token, username, expiresAt }); },
+    async deleteSession(token) { dbSessions.delete(token); },
     async deleteOtherSessions() {},
   };
 
@@ -137,7 +141,8 @@ function makeResilienceHarness(t, opts = {}) {
   const authRes = loadModule('src/auth.js', { './db/index.js': dbMock, './db/pool.js': pgMock }, '', {}, clock);
   const auth = authRes.exports;
   const seeded = auth.hashPassword('Pass123!');
-  auth.upsertUser({ id: 1, username: 'host1', displayName: 'Host 1', passwordHash: seeded.hash, salt: seeded.salt, role: 'teacher' });
+  const host = { id: 1, username: 'host1', usernameLower: 'host1', displayName: 'Host 1', passwordHash: seeded.hash, salt: seeded.salt, role: 'teacher' };
+  auth.upsertUser(host); dbUsers.set('host1', host);
   const hostTok = auth.createSession('host1');
 
   const roomsRes = loadModule('src/rooms/manager.js', { '../db/index.js': dbMock }, '', {}, clock);

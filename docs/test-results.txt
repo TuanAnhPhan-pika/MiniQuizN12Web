@@ -1,3 +1,166 @@
+=== KET QUA MOI NHAT 2026-12-04 - FINAL REGRESSION RECHECK ===
+Lenh: npm run test:all
+Syntax PASS; legacy 480/480 Pass; extended 174/174 Pass
+Tong 654/654 Pass / 0 Fail / 0 Skip / 0 Cancel
+Trong tong: 51 Playwright E2E, 22 audit goc, 56 EDGE (khong cong lap).
+EDGE-53/54/55 chay rieng 3/3 Pass: xoa source/copy doc lap, rollback archive ghi do dang.
+npm run test:browser: Pass TC01/02/03 va luong hai thi sinh.
+Browser-login mock cap nhat truy van session DB; luot truoc fixture timeout, luot sau Pass.
+npm run test:full:coverage: PASS gate 80%; Lines/Statements 91.11%, Branches 82.91%, Functions 94.49%.
+Khong sua code san pham trong luot nay; git diff --check Pass.
+Diem mo: pool.js DATABASE_URL remote co rejectUnauthorized:false; chua doi CA/TLS, chua test DB that.
+Game state van RAM; chua kiem chung Cloud Run nhieu instance/restart; migration 008 chua chay production.
+Chua push/deploy. Chi tiet: docs/FINAL_REGRESSION_RECHECK.md
+Logs: review-final-round-all.log, review-final-round-browser-confirm.log, review-final-round-coverage.log.
+
+=== LICH SU CAC LUOT TRUOC ===
+
+=== KET QUA MOI NHAT 2026-12-04 - FINAL AUTHORIZATION REVIEW ===
+Lenh: npm run test:all
+Syntax PASS; legacy 480/480 Pass; extended 171/171 Pass
+Tong 651/651 Pass / 0 Fail / 0 Skip / 0 Cancel
+Trong tong: 51 Playwright E2E, 22 audit goc, 53 EDGE (khong cong lap).
+EDGE-49/50: 2 Fail truoc sua. EDGE-49..52: 4/4 Pass sau sua va trong bo chung.
+Sua: shared_by khong cap quyen doc/xoa private copy, xoa attribution ke thua;
+auth request/login doc session/user moi tu DB; logout trung thuc khi session DB outage.
+Hai HTTP server cache rieng dung chung SQLite da kiem chung revoke/password/logout.
+Legacy mocks cap nhat persisted session/expiry; legacy rieng 480/480 Pass.
+Doc DB xac thuc tang; chua do quota/chi phi/latency Cloud Run/Supabase.
+Chua kiem chung Postgres/RLS/migration that; game state van trong RAM tung process.
+Khong do lai coverage; chua push/deploy.
+Chi tiet: docs/FINAL_AUTHORIZATION_REVIEW.md
+Log: review-final-extra-before.log, review-last-cross-http.log, review-last-complete-all.log.
+
+=== LICH SU CAC LUOT TRUOC ===
+
+=== KET QUA MOI NHAT 2026-12-04 - FINAL CRITICAL REVIEW ===
+Lenh: npm run test:all
+Syntax PASS; legacy 480/480 Pass; extended 167/167 Pass
+Tong 647/647 Pass / 0 Fail / 0 Skip / 0 Cancel
+Trong tong: 51 Playwright E2E, 22 audit goc, 49 EDGE (khong cong lap).
+Frontend chay rieng sau sua logout: 225/225 Pass (tap con).
+EDGE-45/46/47: 3 Fail truoc sua -> 3 Pass sau sua.
+EDGE-48: doi mat khau thanh cong giu session hien tai, revoke session cu sau reload: Pass.
+AUD-E02: home/dashboard logout 503 giu token, canh bao, retry thanh cong: Pass.
+Sua: doi password + revoke session DB cung transaction; logout doi DB xac nhan;
+doc user qua transaction client; UI/bridge khong bao logout thanh cong khi loi.
+Khong do lai coverage. Khong dung Daybreak/DB production; chua push/deploy.
+Chua kiem chung thu hoi session giua nhieu instance dang song hay migration/RLS that.
+Chi tiet: docs/FINAL_CRITICAL_REVIEW.md
+Log: review-critical-final-all.log; review-critical-before.log giu bang chung truoc sua.
+
+=== LICH SU CAC LUOT TRUOC ===
+
+=== KET QUA MOI NHAT 2026-12-04 - DATA BOUNDS AUDIT ===
+Lenh: npm run test:all
+Syntax PASS; legacy 480/480 Pass; extended 162/162 Pass
+Tong 642/642 Pass / 0 Fail / 0 Skip / 0 Cancel
+Trong tong: 50 Playwright E2E, 22 audit goc, 45 EDGE (khong cong lap).
+npm run test:audit:edge: 45/45 Pass
+Chay rieng sau doi ID: test:backend 244/244 Pass; test:full:fast 112/112 Pass (tap con).
+Da sua: tong diem + streak bonus vuot INT, metadata vuot VARCHAR,
+so luu luyen tap khong vua INT, ID cau/attempt tu ghep qua dai.
+Gia tri bien hop le van duoc chap nhan. Khong do lai coverage.
+Chi tiet: docs/DATA_BOUNDS_AUDIT.md
+Logs: review-data-all.log, review-data-ids-fixed.log, review-data-backend.log, review-data-core.log.
+Pham vi: local SQLite/HTTP/Playwright doi chieu schema PG; chua DB production/multi-instance.
+Chua push/deploy.
+
+=== LICH SU CAC LUOT TRUOC ===
+
+=== KET QUA MOI NHAT 2026-12-04 - STATE/HISTORY AUDIT ===
+Lenh: npm run test:all
+Syntax PASS; legacy 480/480 Pass; extended 155/155 Pass
+Tong 635/635 Pass / 0 Fail / 0 Skip / 0 Cancel
+Trong tong: 50 Playwright E2E, 22 audit goc, 38 EDGE (khong cong lap).
+npm run test:audit:edge: 38/38 Pass
+Da sua: chan request cu lui cau/reopen result; so nguyen phu hop cot INT;
+moi luot solo co submissionId rieng, retry cung ma khong tao trung.
+Them test sua de sau khi thi khong thay doi lich su da luu: Pass.
+Khong do lai coverage trong luot nay.
+Logs: review-order-check.log, review-order-final-edge.log, review-order-all.log.
+Chi tiet: docs/STATE_AND_HISTORY_AUDIT.md
+Pham vi local HTTP/SQLite/Playwright; chua production/multi-instance/migration that.
+Chua push/deploy.
+
+=== LICH SU CAC LUOT TRUOC ===
+
+=== KET QUA MOI NHAT 2026-12-04 - FOLLOWUP AUDIT ===
+Lenh: npm run test:all
+Syntax PASS; legacy 480/480 Pass; extended 149/149 Pass
+Tong 629/629 Pass / 0 Fail / 0 Skip / 0 Cancel
+Trong tong: 50 Playwright E2E, 22 audit goc, 32 EDGE (khong cong lap).
+npm run test:audit:edge: 32/32 Pass
+Da sua: advance trung giu nguyen deadline; solo multi-choice tu choi lua chon ngoai pham vi/sai kieu.
+Test quyen de rieng theo ID va code: Pass.
+Khong do lai coverage sau hai thay doi nay.
+Logs local ignored: review-followup-check.log, review-followup-edge.log, review-followup-all.log.
+Chi tiet: docs/FOLLOWUP_AUDIT.md
+Pham vi local HTTP/SQLite/Playwright; chua production/multi-instance/migration that.
+Chua push/deploy.
+
+=== LICH SU CAC LUOT TRUOC ===
+
+=== KET QUA MOI NHAT 2026-12-04 - RA SOAT BO SUNG ===
+Lenh: npm run test:all
+Syntax PASS; Test Suite 480/480 Pass; Extended 146/146 Pass
+Tong: 626/626 Pass / 0 Fail / 0 Skip / 0 Cancel
+Trong tong co 50 Playwright E2E, 22 audit goc, 29 EDGE (khong cong lap).
+npm run test:audit:edge: 29/29 Pass
+npm run test:full:coverage: PASS gate 80%; 576 legacy/core tests pass
+Statements/Lines 91.21%; Branches 82.65%; Functions 94.65%
+Da sua: UUID cho de moi/copy/share, maxScore solo theo diem cau,
+chan nhieu lua chon cho cau don, validation cau hinh cap de.
+Sua race test E2E-F01 cho popup needLogin tu mo, gioi han runner full/all 2 workers.
+Luot chay khong gioi han voi coverage co 4 browser timeout; luot cuoi da chay lai het xanh.
+Khong skip test, khong tang timeout; giu log that bai review-deep-all.log.
+Ket qua cuoi: review-deep-final-all.log; coverage: review-deep-coverage.log.
+Chi tiet: docs/ADDITIONAL_AUDIT.md
+Pham vi local SQLite/HTTP/browser; chua production/multi-instance/load public.
+Chua push/deploy; migration 008 chua chay tren DB production.
+
+=== LICH SU CAC LUOT TRUOC ===
+
+=== KET QUA MOI NHAT 2026-12-04 - SAU VONG SUA/TEST LAP ===
+Lenh: npm run test:all
+Syntax PASS; Test Suite 480/480 Pass; Extended 141/141 Pass
+Tong: 621 tests / 621 Pass / 0 Fail / 0 Skip / 0 Cancel
+Gom 50 Playwright E2E, 22 audit goc va 24 edge audit (khong cong lap).
+npm run test:audit:edge: 24/24 Pass
+npm run test:browser: PASS login TC01/TC02/TC03 + luong hai thi sinh
+npm run test:full:coverage: PASS gate tong the 80%
+Statements/Lines 91.20%; Branches 82.68%; Functions 94.64%
+FE branches rieng 76.50%; coverage runner dung 571 legacy/core tests, khong gom tat ca E2E.
+Da sua 8 loi EDGE + 2 loi tim them: ID trung host, earned=0 bi doi thanh 100.
+Sua ma HTTP 409 khi chan tao de phong; khong skip/bo cac ca loi.
+Chi tiet: docs/EDGE_FLOW_AUDIT.md
+Pham vi: local SQLite/HTTP/Playwright/mocks; chua DB production/multi-instance/public load.
+Chua push/deploy; migration 008 chua chay tren DB that.
+Logs local ignored: review-loop-final-all.log, review-loop-final-coverage.log,
+review-loop-final-browser.log, review-loop-edge-final.log
+
+=== LICH SU CAC LUOT TRUOC ===
+
+=== KET QUA MOI NHAT 2026-12-04 - SUA TOAN BO AUDIT ===
+Lenh: npm run test:all
+Syntax: PASS
+Test Suite: 480 tests / 480 pass / 0 fail
+Extended suite: 117 tests / 117 pass / 0 fail
+Tong: 597 tests / 597 pass / 0 fail / 0 skipped / 0 cancelled
+Trong do: 22 audit API/nghiep vu + 49 Playwright E2E (khong cong lap vao tong).
+Audit da nam trong test:all, khong con tach cac case do ra ngoai runner chung.
+Da sua: AUD-01..10 (9 loi ky thuat + luat streak da duyet).
+E2E moi AUD-E01: host ket thuc, chan history som, reconnect khi finished,
+chan join moi/reopen, khoi phuc history sau khi phong roi RAM.
+Sua them o diem dau trang sau reload ket qua (E2E moi phat hien).
+Migration moi: 008_private_game_result_claims.sql; chua chay tren DB that.
+Pham vi: local HTTP + SQLite + Playwright; khong dung Daybreak/DB production.
+Khong do lai coverage, khong test tai web public. Chua push/deploy.
+Chi tiet: docs/SYSTEM_AUDIT.md
+Log local (ignored): review-fix-all-final.log
+
+=== LICH SU CAC LUOT TRUOC ===
+
 === KET QUA MOI NHAT 2026-12-04 - SAU KHI SUA BA VAN DE E2E ===
 Lenh: npm run test:all
 Syntax: PASS

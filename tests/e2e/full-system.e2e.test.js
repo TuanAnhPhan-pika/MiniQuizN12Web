@@ -34,10 +34,9 @@ test('E2E-F01 [Playwright][Auth Guard & Register & Create Exam] Chặn trang b�
     assert.match(page.url(), /\/index\.html\?needLogin=1/);
 
     // 2. Đăng ký tài khoản giáo viên mới ngay trên giao diện modal
-    const loginModalVisible = await page.locator('#login-modal.open, #login-user:visible').count();
-    if (!loginModalVisible) {
-      await page.click('.btn-login');
-    }
+    // needLogin=1 opens the modal asynchronously; wait for it rather than racing
+    // a second click against the overlay that is about to cover the button.
+    await page.locator('#login-modal.show').waitFor({ state: 'visible' });
     await page.click('#tab-register');
     await page.waitForSelector('#reg-user', { state: 'visible' });
 

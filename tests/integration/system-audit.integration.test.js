@@ -111,14 +111,14 @@ test('AUD-09 unanswered intervening question should break a consecutive-correct 
   assert.equal(raw.answers[2][player.id].streakAfter, 1, 'Skipping an entire question currently keeps and rewards the old streak');
 });
 
-test('AUD-10 accepted reserved player id must still be able to submit first answer', async t => {
+test('AUD-10 reserved player ids are refused without adding a player', async t => {
   const f = await fixture(t); const { pin, raw } = await f.room();
-  const joined = await f.call('POST', `/api/rooms/${pin}/join`, { id: '__proto__', nick: 'ReservedId' });
-  assert.equal(joined.json.success, true);
-  f.roomsManager.advanceQuestion(pin, 0, 'question');
-  const r = await f.call('POST', `/api/rooms/${pin}/answer`, { playerId: joined.json.player.id, playerToken: joined.json.player.playerToken, qIdx: 0, choice: 1 });
-  t.diagnostic(JSON.stringify({ success: r.json.success, duplicate: r.json.duplicate, answerKeys: Object.keys(raw.answers[0] || {}) }));
-  assert.equal(r.json.answerAccepted, true, 'Inherited object key is mistaken for an existing answer');
+  const count = raw.players.length;
+  for (const id of ['__proto__', 'constructor', 'toString']) {
+    const joined = await f.call('POST', `/api/rooms/${pin}/join`, { id, nick: 'ReservedId' });
+    assert.equal(joined.json.success, false);
+  }
+  assert.equal(raw.players.length, count);
 });
 
 test('AUD-C01 non-host cannot advance or kick another candidate', async t => {
@@ -146,4 +146,118 @@ test('AUD-C04 duplicate answers preserve the first choice and award points once'
   const score = raw.players.find(p => p.id === player.id).score;
   assert.equal((await f.call('POST', `/api/rooms/${pin}/answer`, { ...payload, choice: 0 })).json.duplicate, true);
   assert.equal(raw.players.find(p => p.id === player.id).score, score); assert.equal(raw.answers[0][player.id].choice, 1);
+});
+
+
+test('AUD-R01 archived identity proof restores exact server answers and rejects forged fields and tokens', async t => {
+  const f = await fixture(t); const { pin, player, raw } = await f.room();
+  f.roomsManager.advanceQuestion(pin, 0, 'question');
+  f.roomsManager.submitAnswer(pin, { playerId: player.id, playerToken: player.playerToken, qIdx: 0, choice: 1 });
+  await f.roomsManager.finishAndArchiveRoom(pin);
+  const expected = JSON.parse(JSON.stringify(f.roomsManager.getPlayerHistory(raw, raw.players.find(p => p.id === player.id))));
+  const hosted = await f.call('GET', '/api/history/hosted', undefined, f.host);
+  assert.ok(!JSON.stringify(hosted.json).includes(player.playerToken));
+  assert.ok(!JSON.stringify(hosted.json).includes('tokenHash'));
+  f.roomsManager.deleteRoom(pin);
+  const forged = { pin, playerId: player.id, score: 999999, details: [{ isCorrect: true, userChoice: 0, earned: 999999 }] };
+  assert.equal((await f.call('POST', '/api/history', { ...forged, playerToken: 'fake' }, f.student)).status, 403);
+  assert.equal((await f.call('POST', '/api/history', { ...forged, playerToken: player.playerToken }, f.outsider)).status, 403);
+  assert.equal((await f.call('POST', '/api/history', forged, f.outsider)).status, 403);
+  for (const cookie of [f.student, undefined]) {
+    const good = await f.call('POST', '/api/history', { ...forged, playerToken: player.playerToken }, cookie);
+    assert.equal(good.status, 200); assert.equal(good.json.historyItem.score, expected.score);
+    assert.deepEqual(good.json.historyItem.details, expected.details);
+  }
+  const own = await f.call('POST', '/api/history', forged, f.student);
+  assert.equal(own.status, 200); assert.deepEqual(own.json.historyItem.details, expected.details);
+  assert.equal((await f.call('GET', '/api/history', undefined, f.student)).json.history.length, 1);
+});
+
+test('AUD-R02 legacy archives without identity proof and unknown PIN cannot fall back to client practice results', async t => {
+  const f = await fixture(t); const { pin, raw } = await f.room();
+  await f.roomsManager.finishAndArchiveRoom(pin); f.roomsManager.deleteRoom(pin);
+  await f.sqlitePool.query('DELETE FROM game_result_claims WHERE game_session_id = $1', [raw.sessionId]);
+  const legacy = await f.call('POST', '/api/history', { pin, details: [{ isCorrect: true }], score: 99999 }, f.outsider);
+  assert.equal(legacy.status, 403);
+  const missing = await f.call('POST', '/api/history', { pin: '000-000', details: [{ isCorrect: true }] }, f.student);
+  assert.equal(missing.status, 404);
+});
+
+test('AUD-R03 history stays read-only even during the final question and final result', async t => {
+  const f = await fixture(t); const { pin, player, raw } = await f.room();
+  for (const phase of ['question', 'result']) {
+    f.roomsManager.advanceQuestion(pin, 2, phase);
+    const r = await f.call('POST', '/api/history', { pin, playerId: player.id, playerToken: player.playerToken }, f.student);
+    assert.equal(r.status, 409); assert.equal(raw.status, 'started'); assert.notEqual(raw.isArchived, true);
+  }
+  await f.roomsManager.finishAndArchiveRoom(pin);
+  const valid = await f.call('POST', '/api/history', { pin, playerId: player.id, playerToken: player.playerToken, rank: 99, totalPlayers: 999, details: [{ userChoice: 1 }] }, f.student);
+  assert.equal(valid.status, 200); assert.equal(valid.json.historyItem.rank, 1);
+  assert.equal(valid.json.historyItem.totalPlayers, 1); assert.equal(valid.json.historyItem.details[0].userChoice, -1);
+});
+
+test('AUD-R04 solo grading enforces ownership, allows public quizzes and blocks fallback for denied quiz IDs', async t => {
+  const f = await fixture(t);
+  const privateExam = await f.call('POST', '/api/storage/private', { exam: { title: 'Owner only', questions: [q()] } }, f.host);
+  const quizId = privateExam.json.exam.id;
+  for (const cookie of [f.outsider, undefined]) {
+    const denied = await f.call('POST', '/api/history', { quizId, details: [{ isCorrect: true, userChoice: 1 }] }, cookie);
+    assert.equal(denied.status, 404); assert.equal(denied.json.historyItem, undefined);
+  }
+  const own = await f.call('POST', '/api/history', { quizId, details: [{ userChoice: 1 }] }, f.host);
+  assert.equal(own.status, 200); assert.equal(own.json.historyItem.score, 100);
+  const pub = await f.call('POST', '/api/storage/public/share', { exam: { title: 'Public quiz', questions: [q()] } }, f.host);
+  const publicResult = await f.call('POST', '/api/history', { quizId: pub.json.exam.id, details: [{ userChoice: 1 }] }, f.outsider);
+  assert.equal(publicResult.status, 200); assert.equal(publicResult.json.historyItem.score, 100);
+});
+
+test('AUD-R05 copying then editing and submitting a foreign question ID cannot mutate original questions or versions', async t => {
+  const f = await fixture(t);
+  const pub = await f.call('POST', '/api/storage/public/share', { exam: { title: 'Original', questions: [{ ...q(), id: 'shared-owner-q' }] } }, f.host);
+  const original = await f.db.getQuizById(pub.json.exam.id, { includeCorrect: true, requestingUser: 'audit_host' });
+  const copied = await f.call('POST', '/api/storage/public/save-to-private', { examId: original.id }, f.outsider);
+  assert.notEqual(copied.json.exam.questions[0].id, original.questions[0].id);
+  const copy = copied.json.exam; copy.questions[0].text = 'Edited copy';
+  assert.equal((await f.call('POST', '/api/storage/private', { exam: copy }, f.outsider)).status, 200);
+  const collision = await f.call('POST', '/api/storage/private', { exam: { title: 'Foreign ID', questions: [{ ...q('Forged content'), id: original.questions[0].id }] } }, f.outsider);
+  assert.equal(collision.status, 200); assert.notEqual(collision.json.exam.questions[0].id, original.questions[0].id);
+  assert.deepEqual((await f.db.getQuizById(original.id, { includeCorrect: true, requestingUser: 'audit_host' })).questions, original.questions);
+});
+
+test('AUD-R06 invalid questions never create partial quizzes or rooms', async t => {
+  const f = await fixture(t);
+  for (const questions of [[], [null], [q(), null], [{}], [{ ...q(), text: ' ' }], [{ ...q(), choices: ['A'] }], [{ ...q(), correct: 9 }]]) {
+    assert.equal((await f.call('POST', '/api/storage/private', { exam: { title: 'Invalid', questions } }, f.host)).status, 400);
+    assert.equal((await f.call('POST', '/api/storage/public/share', { exam: { title: 'Invalid', questions } }, f.host)).status, 400);
+    assert.equal((await f.call('POST', '/api/rooms', { title: 'Invalid', questions }, f.host)).status, 400);
+  }
+  assert.equal((await f.call('GET', '/api/storage/private', undefined, f.host)).json.exams.length, 0);
+  assert.equal(f.roomsManager.countActiveRoomsByHost('audit_host'), 0);
+});
+
+test('AUD-R07 terminal rooms preserve scores, admit only reconnects and archive once under concurrent finish', async t => {
+  const f = await fixture(t); const { pin, player, raw } = await f.room();
+  await Promise.all(Array.from({ length: 5 }, () => f.roomsManager.finishAndArchiveRoom(pin)));
+  const record = f.roomsManager.getPlayerHistory(raw, raw.players.find(p => p.id === player.id));
+  const reconnect = await f.call('POST', `/api/rooms/${pin}/join`, { id: player.id, nick: 'Victim', playerToken: player.playerToken }, f.student);
+  assert.equal(reconnect.json.success, true); assert.equal(reconnect.json.room.status, 'finished');
+  assert.equal((await f.call('POST', `/api/rooms/${pin}/advance`, { nextQ: 0 }, f.host)).json.success, false);
+  assert.equal((await f.call('POST', `/api/rooms/${pin}/answer`, { playerId: player.id, playerToken: player.playerToken, qIdx: 0, choice: 1 })).json.answerAccepted, undefined);
+  assert.deepEqual(f.roomsManager.getPlayerHistory(raw, raw.players.find(p => p.id === player.id)), record);
+  const rows = await f.sqlitePool.query('SELECT * FROM game_result_claims WHERE game_session_id = $1', [raw.sessionId]);
+  assert.equal(rows.rows.length, 1); assert.notEqual(rows.rows[0].token_hash, player.playerToken);
+});
+
+test('AUD-R08 consecutive streak survives normal transitions but a skipped question resets the next bonus', async t => {
+  const f = await fixture(t); const { pin, player, raw } = await f.room([q(), q(), q(), q()]);
+  for (const i of [0, 1, 3]) {
+    f.roomsManager.advanceQuestion(pin, i, 'question');
+    assert.equal(f.roomsManager.submitAnswer(pin, { playerId: player.id, playerToken: player.playerToken, qIdx: i, choice: 1 }).answerAccepted, true);
+    assert.equal(raw.answers[i][player.id].streakAfter, i === 1 ? 2 : 1);
+    const score = raw.players.find(p => p.id === player.id).score;
+    f.roomsManager.submitAnswer(pin, { playerId: player.id, playerToken: player.playerToken, qIdx: i, choice: 1 });
+    assert.equal(raw.players.find(p => p.id === player.id).score, score);
+    f.roomsManager.advanceQuestion(pin, i, 'result');
+    if (i === 1) { f.roomsManager.advanceQuestion(pin, 2, 'question'); f.roomsManager.advanceQuestion(pin, 2, 'result'); }
+  }
 });

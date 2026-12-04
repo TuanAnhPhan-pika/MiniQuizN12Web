@@ -25,9 +25,13 @@ const coreTestFiles = [
 
   // 5. Concurrency, Race Conditions & Idempotency
   'tests/integration/concurrency.integration.test.js',
+  'tests/integration/system-audit.integration.test.js',
+  'tests/integration/edge-flows-audit.integration.test.js',
 ];
 
 const e2eTestFiles = [
+  'tests/e2e/audit-regression.e2e.test.js',
+  'tests/e2e/edge-flows-audit.e2e.test.js',
   // 6. Real Browser E2E (Playwright + Headless Edge/Chrome/Chromium)
   'tests/e2e/auth.e2e.test.js',
   'tests/e2e/full-system.e2e.test.js',
@@ -67,7 +71,7 @@ if (mode === 'fast') {
 if (mode === 'full') {
   runStep(
     'MiniQuizN12Web - Full System Suite (Unit + Frontend + SQLite DB + API + Security + Concurrency + Playwright E2E)',
-    ['--no-warnings', '--test', '--test-reporter=spec', ...coreTestFiles, ...e2eTestFiles]
+    ['--no-warnings', '--test', '--test-concurrency=2', '--test-reporter=spec', ...coreTestFiles, ...e2eTestFiles]
   );
   process.exit(0);
 }
@@ -77,7 +81,7 @@ if (mode === 'all') {
   runStep('Step 2/3 - Existing Project Test Suite (Test Suite/run.cjs all)', [path.join('Test Suite', 'run.cjs'), 'all']);
   runStep(
     'Step 3/3 - Full System SQLite + Security + Concurrency + Playwright E2E Suite',
-    ['--no-warnings', '--test', '--test-reporter=spec', ...coreTestFiles, ...e2eTestFiles]
+    ['--no-warnings', '--test', '--test-concurrency=2', '--test-reporter=spec', ...coreTestFiles, ...e2eTestFiles]
   );
   process.exit(0);
 }

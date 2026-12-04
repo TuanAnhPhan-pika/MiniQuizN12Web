@@ -192,6 +192,14 @@ async function findUserByUsername(username) {
   return null;
 }
 
+async function findUserByUsernameFresh(username) {
+  const user = await db.findUserByUsername(username);
+  const lower = String(username || '').toLowerCase();
+  if (user) memoryUsers.set(lower, user);
+  else memoryUsers.delete(lower);
+  return user;
+}
+
 function findUserByUsernameSync(username) {
   const lower = String(username || '').toLowerCase();
   return memoryUsers.get(lower) || null;
@@ -235,8 +243,8 @@ async function createUser({ username, displayName, password }) {
   return user;
 }
 
-async function updateUser(username, patch) {
-  const updated = await db.updateUser(username, patch);
+async function updateUser(username, patch, options) {
+  const updated = await db.updateUser(username, patch, options);
   if (updated) {
     memoryUsers.set(updated.usernameLower, updated);
   }
@@ -307,6 +315,14 @@ function getSession(token) {
   return sess;
 }
 
+async function getSessionPersisted(token) {
+  if (!token) return null;
+  const session = await db.getSession(token);
+  if (!session) { memorySessions.delete(token); return null; }
+  memorySessions.set(token, session);
+  return session;
+}
+
 function deleteSession(token) {
   if (memorySessions.has(token)) {
     memorySessions.delete(token);
@@ -314,14 +330,20 @@ function deleteSession(token) {
   }
 }
 
-function deleteOtherSessions(username, exceptToken) {
+async function deleteSessionPersisted(token) {
+  if (!token) return;
+  await db.deleteSession(token);
+  memorySessions.delete(token);
+}
+
+function deleteOtherSessions(username, exceptToken, { persist = true } = {}) {
   const lower = String(username || '').toLowerCase();
   for (const [token, sess] of memorySessions.entries()) {
     if (token !== exceptToken && String(sess.username || '').toLowerCase() === lower) {
       memorySessions.delete(token);
     }
   }
-  db.deleteOtherSessions(username, exceptToken).catch(() => {});
+  if (persist) db.deleteOtherSessions(username, exceptToken).catch(() => {});
 }
 
 // ── Cookie helpers ──
@@ -467,6 +489,7 @@ module.exports = {
   verifyPassword,
   verifyPasswordAsync,
   findUserByUsername,
+  findUserByUsernameFresh,
   findUserByUsernameSync,
   createUser,
   updateUser,
@@ -479,7 +502,9 @@ module.exports = {
   createSession,
   createSessionPersisted,
   getSession,
+  getSessionPersisted,
   deleteSession,
+  deleteSessionPersisted,
   deleteOtherSessions,
   parseCookies,
   sessionCookieHeader,

@@ -288,6 +288,8 @@ test('API-03 [Room Lifecycle & History All 4 Modes] Vòng đời phòng đầy �
     });
 
     // Nhánh 1 của /api/history: Active Room (bác bỏ điểm giả mạo 999999 từ client!)
+    const finished = await apiRequest(ctx.baseUrl, 'POST', '/api/history/hosted', { cookie: host.cookie, body: { pin } });
+    assert.equal(finished.status, 200);
     const histLive = await apiRequest(ctx.baseUrl, 'POST', '/api/history', {
       cookie: student.cookie,
       body: { pin, playerId: pStu.json.player.id, playerToken: pStu.json.player.playerToken, score: 999999 },

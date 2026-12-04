@@ -64,7 +64,7 @@ function makeServerHarness(t, env = {}) {
       if (id === 'priv-copy') {
         return { id: 'priv-copy', code: '#1001-1', parentCode: '#1001', title: publicExams[0].title, questions: publicExams[0].questions };
       }
-      if (id === 'solo-1' && opts?.internal) {
+      if (id === 'solo-1' && opts?.requestingUser?.username === 'bob') {
         return {
           id: 'solo-1',
           title: 'Solo Quiz',
@@ -110,6 +110,12 @@ function makeServerHarness(t, env = {}) {
 
   const pgMock = {
     async query(sql, params) {
+      if (/FROM game_result_claims/.test(sql) && params[0] === 'arch-sess-1') {
+        return { rows: [{ player_id: 'p-arch', account_user_id: 1, token_hash: 'unused', record: {
+          id: 'attempt-arch-sess-1-p-arch', gameSessionId: 'arch-sess-1', username: 'alice',
+          accountUserId: 1, score: 98, details: [{ questionType: 'multiple', userChoices: [0, 2] }],
+        } }] };
+      }
       if (/FROM game_sessions WHERE room_code/.test(sql) && params[0] === '777-888') {
         return {
           rows: [{

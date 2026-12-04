@@ -1,6 +1,22 @@
 # Hồ sơ Lỗi & Khắc phục Toàn Hệ thống (Bug & Hardening Report) — MiniQuizN12Web
 
-> Audit nghiệp vụ/API bổ sung ngày 04/12/2026: bộ thường 574/574 Pass nhưng bộ audit mới 14 case có 10 Fail, tái hiện 9 vấn đề kỹ thuật và 1 quy tắc streak cần xác nhận. Các vấn đề audit này **chưa sửa**; xem `docs/SYSTEM_AUDIT.md` và chạy `npm run test:audit`. Những ghi nhận “đã khắc phục” bên dưới không bao gồm phát hiện mới này.
+> Kiểm tra lại mới nhất: **654/654 Pass**, **56 EDGE**, browser riêng và coverage gate Pass. Còn điểm cấu hình TLS DB và game state RAM cần xác nhận trước triển khai; xem `docs/FINAL_REGRESSION_RECHECK.md`. Các mốc bên dưới là lịch sử.
+
+> Cập nhật cuối: **651/651 Pass**, **53 EDGE**, sau sửa quyền shared_by của bản sao private và xác thực phiên/password từ DB giữa hai HTTP server. Xem `docs/FINAL_AUTHORIZATION_REVIEW.md`; dữ liệu bên dưới là các mốc trước.
+
+> Kiểm tra cuối lỗi quan trọng: **647/647 Pass**, **51 Playwright E2E**, **49 EDGE**, sau sửa thu hồi phiên/password transaction/logout. Xem `docs/FINAL_CRITICAL_REVIEW.md`; các kết quả khác bên dưới là lịch sử.
+
+> Mốc mới nhất: **642/642 Pass**, **45 EDGE** sau rà giới hạn tổng điểm, metadata và ID. Xem `docs/DATA_BOUNDS_AUDIT.md`; các kết quả bên dưới là lịch sử.
+
+> Mốc mới nhất: **635/635 Pass**, **38 EDGE** sau kiểm tra request trễ, lịch sử solo và giới hạn số nguyên. Xem `docs/STATE_AND_HISTORY_AUDIT.md`; các số bên dưới là các mốc lịch sử.
+
+> Mốc mới nhất: **629/629 Pass**, **32 EDGE** sau sửa request advance trùng làm gia hạn câu và solo multi-choice lọc bỏ lựa chọn sai. Xem `docs/FOLLOWUP_AUDIT.md`; các kết quả khác bên dưới là lịch sử.
+
+> Rà tiếp sau EDGE: đã tái hiện và sửa thêm trùng ID đề theo timestamp, maxScore solo sai với điểm tùy chỉnh, single-choice nhận nhiều lựa chọn và thiếu validation cấu hình cấp đề. Bản cuối **626/626 Pass**, 29 EDGE, 50 Playwright E2E; xem `docs/ADDITIONAL_AUDIT.md` để biết cả lượt timeout và kết quả chạy lại.
+
+> Cập nhật sau vòng sửa lặp 04/12/2026: đã xử lý 8 vấn đề EDGE và 2 lỗi mới (ID trùng host, earned=0); 24 ca EDGE đã Pass và nằm trong `test:all`. Toàn bộ **621/621 Pass**, gồm 50 Playwright E2E. Chi tiết nguyên nhân, thay đổi và các vòng kiểm chứng tại `docs/EDGE_FLOW_AUDIT.md`.
+
+> Cập nhật audit ngày 04/12/2026: đã sửa 9 vấn đề kỹ thuật AUD-01–08/AUD-10 và áp dụng luật streak AUD-09 đã được duyệt (bỏ câu cũng đứt chuỗi). Bộ audit hiện có 22 case và đã nằm trong `test:all`. Xem `docs/SYSTEM_AUDIT.md` để phân biệt kết quả trước/sau sửa và giới hạn kiểm chứng.
 
 > Cập nhật 04/12/2026: đã sửa lỗi đổi riêng mật khẩu khi để trống tên mới (`BIZ-19`), thêm nút đổi thứ tự câu (`BIZ-03`) và nút loại thí sinh trong phòng chờ host (`BIZ-15`). Ba case đã qua sau bản sửa. Xem hồ sơ phát hiện và kiểm chứng tại `docs/E2E_BUSINESS_RESULTS.md`.
 

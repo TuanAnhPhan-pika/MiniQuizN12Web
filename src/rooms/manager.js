@@ -102,6 +102,11 @@ async function createRoom({ pin: requestedPin, hostUsername, exam, capacity = 40
     if (!existing || existing.hostUsername === String(hostUsername || 'admin').toLowerCase()) {
       pin = cleanReqPin;
       if (existing) {
+        if (existing.status !== 'waiting') {
+          const error = new Error('Phòng đã bắt đầu hoặc kết thúc, không thể tạo lại bằng PIN này.');
+          error.status = 409;
+          throw error;
+        }
         replacedRoom = existing;
         activeRooms.delete(cleanReqPin);
       }
@@ -356,13 +361,12 @@ function addPlayer(pin, { id, nick, av = '01', playerToken, isHost = false, acco
     if (!playerToken || !safeCompareTokens(existing.playerToken, playerToken)) {
       return { success: false, message: 'Nickname này đã có người sử dụng trong phòng!' };
     }
-    // Reconnect thành công: cập nhật thời gian, không overwrite ID bằng ID mới lạ
-    existing.lastUpdated = now;
-    if (av !== undefined && av !== null && av !== '') existing.av = sanitizeAvatar(av);
     // Reconnect must preserve the account bound at the original join.
     if (existing.accountUserId && accountUserId && existing.accountUserId !== accountUserId) {
       return { success: false, message: 'Player belongs to another account.' };
     }
+    existing.lastUpdated = now;
+    if (av !== undefined && av !== null && av !== '') existing.av = sanitizeAvatar(av);
 
     return {
       success: true,
@@ -374,6 +378,16 @@ function addPlayer(pin, { id, nick, av = '01', playerToken, isHost = false, acco
       },
       room: getRoomForClient(pin, isHost)
     };
+  }
+
+  if (room.status === 'finished' || room.isArchived || room.status === 'cancelled') {
+    return { success: false, message: 'Phòng thi đã kết thúc, không thể tham gia mới.' };
+  }
+  if (id !== undefined && (typeof id !== 'string' || !/^[a-zA-Z0-9_.:-]{1,100}$/.test(id) || Object.hasOwn(Object.prototype, id))) {
+    return { success: false, message: 'ID thí sinh không hợp lệ.' };
+  }
+  if (id && room.players.some(p => p.id === id)) {
+    return { success: false, message: 'ID thí sinh đã được sử dụng.' };
   }
 
   // 2. Thí sinh mới: Kiểm tra xem phòng có bị khóa hoặc đầy không
@@ -435,6 +449,8 @@ function removePlayer(pin, { id, playerToken, isHost = false }) {
     }
   }
 
+  if (room.status === 'finished' || room.isArchived) return { success: true, preserved: true };
+
   room.players = (room.players || []).filter(p => {
     if (p.isHost) return true;
     if (id && p.id === id) return false;
@@ -474,6 +490,9 @@ function startRoom(pin, countdownSec = 5) {
 function advanceQuestion(pin, nextQIndex, phase = 'question') {
   const room = getRawRoom(pin);
   if (!room) return { success: false, message: 'Phòng không tồn tại' };
+  if (room.status === 'finished' || room.isArchived || room.status === 'cancelled') {
+    return { success: false, message: 'Phòng thi đã kết thúc.' };
+  }
   const validPhases = ['question', 'result'];
   const targetPhase = validPhases.includes(phase) ? phase : 'question';
   const qNum = parseStrictInt(nextQIndex);
@@ -481,7 +500,16 @@ function advanceQuestion(pin, nextQIndex, phase = 'question') {
   if (!Number.isInteger(qNum) || qNum < 0 || (totalQuestions > 0 && qNum >= totalQuestions)) {
     return { success: false, message: 'Chỉ số câu hỏi không hợp lệ' };
   }
+  // Retrying an acknowledged transition must not grant another answer window.
+  if (room.status === 'started' && room.currentQ === qNum && room.phase === targetPhase) {
+    return { success: true };
+  }
   const now = Date.now();
+  if (targetPhase === 'result') {
+    for (const player of room.players || []) {
+      if (!Object.hasOwn(room.answers?.[qNum] || {}, player.id)) player.streak = 0;
+    }
+  }
   if (targetPhase === 'question') {
     captureScoreSnapshot(room, qNum);
     room.questionStartedAt = now;
@@ -564,9 +592,9 @@ function submitAnswer(pin, { playerId, playerToken, qIdx, choice, choices }) {
 
   // 4. Chống nộp trùng lặp (Anti-duplicate submission)
   room.answers = room.answers || {};
-  room.answers[qIdxNum] = room.answers[qIdxNum] || {};
+  room.answers[qIdxNum] = room.answers[qIdxNum] || Object.create(null);
 
-  if (room.answers[qIdxNum][player.id]) {
+  if (Object.hasOwn(room.answers[qIdxNum], player.id)) {
     return { success: false, duplicate: true, message: 'Bạn đã nộp đáp án cho câu này rồi!' };
   }
 
@@ -594,7 +622,8 @@ function submitAnswer(pin, { playerId, playerToken, qIdx, choice, choices }) {
   }
 
   let scoreAwarded = 0;
-  const streakBefore = player.streak || 0;
+  const previousAnswer = room.answers[qIdxNum - 1]?.[player.id];
+  const streakBefore = qIdxNum > 0 && previousAnswer?.isCorrect ? (previousAnswer.streakAfter || 0) : 0;
   let streakAfter = 0;
 
   if (isCorrect) {
@@ -777,7 +806,11 @@ async function finishAndArchiveRoom(pin) {
   if (!room) return null;
 
   room.status = 'finished';
-  const stats = calculateExamStats(room);
+  room.finishedAt = room.finishedAt || Date.now();
+  if (!room.sessionId) room.sessionId = crypto.randomUUID();
+  room.finalStats = room.finalStats || calculateExamStats(room);
+  const stats = room.finalStats;
+  room.finalHistories = room.finalHistories || new Map((room.players || []).filter(p => !p.isHost).map(p => [p.id, getPlayerHistory(room, p, room.finishedAt)]));
 
   // Chỉ lưu trữ vào database 1 lần duy nhất, tránh duplicate game session
   if (room.isArchived) {
@@ -785,7 +818,7 @@ async function finishAndArchiveRoom(pin) {
   }
   if (room.archivePromise) return room.archivePromise;
 
-  const now = Date.now();
+  const now = room.finishedAt;
   let sessionId = room.sessionId;
   if (!sessionId) {
     console.warn(`⚠️ [Room ${room.pin}] Legacy room missing sessionId, falling back to generated id.`);
@@ -803,6 +836,12 @@ async function finishAndArchiveRoom(pin) {
     finishedAt: now,
     formattedTime: new Date(now).toLocaleString('vi-VN'),
     stats: stats,
+    resultClaims: (room.players || []).filter(p => !p.isHost).map(player => ({
+      playerId: player.id,
+      accountUserId: player.accountUserId || null,
+      tokenHash: crypto.createHash('sha256').update(player.playerToken).digest('hex'),
+      record: getPlayerHistory(room, player, now),
+    })),
   };
 
   room.archivePromise = (async () => {
@@ -816,6 +855,39 @@ async function finishAndArchiveRoom(pin) {
     delete room.archivePromise;
   }
 
+}
+
+function getPlayerHistory(room, player, finishedAt = room.finishedAt || Date.now()) {
+  if (room.finalHistories?.has(player.id)) return JSON.parse(JSON.stringify(room.finalHistories.get(player.id)));
+  const candidates = room.players.filter(p => !p.isHost).sort((a, b) => (b.score || 0) - (a.score || 0));
+  const details = room.questions.map((q, i) => {
+    const ans = Object.hasOwn(room.answers?.[i] || {}, player.id) ? room.answers[i][player.id] : null;
+    const correctChoices = getCorrectChoices(q);
+    const userChoices = ans ? (ans.choices || [ans.choice]) : [];
+    return {
+      questionIndex: i, questionType: isMultiChoiceQuestion(q) ? 'multiple' : 'single',
+      questionText: q.text || '', choices: q.choices || [], correctChoice: correctChoices[0] ?? -1,
+      correctChoices, questionVersionId: q.versionId || null, userChoice: ans?.choice ?? -1,
+      userChoices, isCorrect: !!ans?.isCorrect, earned: ans?.scoreAwarded || 0,
+      scoreAwarded: ans?.scoreAwarded || 0, responseTimeMs: ans?.responseTimeMs || 0,
+      streakBefore: ans?.streakBefore || 0, streakAfter: ans?.streakAfter || 0,
+    };
+  });
+  const correctCount = details.filter(a => a.isCorrect).length;
+  const ratioPct = details.length ? Math.round(correctCount / details.length * 100) : 0;
+  const rawAttemptId = `attempt-${room.sessionId}-${player.id}`;
+  const attemptId = rawAttemptId.length <= 100 ? rawAttemptId
+    : 'attempt-' + crypto.createHash('sha256').update(JSON.stringify([room.sessionId, player.id])).digest('hex');
+  return {
+    id: attemptId, gameSessionId: room.sessionId,
+    username: player.accountUsername || 'guest', accountUserId: player.accountUserId || null,
+    quizId: room.examId || null, pin: room.pin, roomTitle: room.title, examTitle: room.title,
+    score: Number(player.score) || 0, maxScore: room.questions.reduce((sum, q) => sum + (q.points || 100), 0),
+    correctCount, wrongCount: details.length - correctCount, totalQuestions: details.length,
+    ratioPct, accuracyPct: ratioPct, rank: candidates.findIndex(p => p.id === player.id) + 1,
+    totalPlayers: candidates.length, finishedAt, formattedTime: new Date(finishedAt).toLocaleString('vi-VN'),
+    details, answersDetail: details,
+  };
 }
 
 function deleteRoom(pin) {
@@ -835,6 +907,7 @@ function countActiveRoomsByHost(hostUsername) {
 }
 
 module.exports = {
+  getPlayerHistory,
   MAX_ROOMS_PER_HOST,
   ANSWER_GRACE_MS,
   getCorrectChoices,

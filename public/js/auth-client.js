@@ -107,7 +107,7 @@
       }
     }
 
-    if (isApi && url.includes('/api/auth/logout')) {
+    if (isApi && response.ok && url.includes('/api/auth/logout')) {
       clearToken();
     }
 

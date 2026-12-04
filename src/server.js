@@ -3,6 +3,8 @@ const http = require('http');
 const fs   = require('fs');
 const path = require('path');
 const os   = require('os');
+const crypto = require('crypto');
+const { validQuestions, validExamSettings } = require('./exam-validation.js');
 const auth = require('./auth.js');
 const db   = require('./db/index.js');
 const { runMigration } = require('./db/migrate.js');
@@ -220,7 +222,7 @@ function getRequestHost(req) {
 }
 
 // Lấy user đang đăng nhập từ token header hoặc cookie session; null nếu không hợp lệ
-function getSessionUser(req) {
+function getRequestSessionToken(req) {
   let token = null;
   const authHeader = req.headers['authorization'];
   if (authHeader && typeof authHeader === 'string' && authHeader.toLowerCase().startsWith('bearer ')) {
@@ -233,11 +235,19 @@ function getSessionUser(req) {
     const cookies = auth.parseCookies(req.headers.cookie);
     token = cookies[auth.SESSION_COOKIE];
   }
+  return token || null;
+}
+
+async function getSessionUser(req) {
+  const token = getRequestSessionToken(req);
   if (!token) return null;
-  const session = auth.getSession(token);
+  const session = typeof auth.getSessionPersisted === 'function'
+    ? await auth.getSessionPersisted(token) : auth.getSession(token);
   if (!session) return null;
 
-  const user = auth.findUserByUsernameSync(session.username);
+  const user = typeof auth.findUserByUsernameFresh === 'function'
+    ? await auth.findUserByUsernameFresh(session.username) : auth.findUserByUsernameSync(session.username);
+  if (typeof auth.findUserByUsernameFresh === 'function' && !user) return null;
   const role = user?.role || 'teacher';
 
   return {
@@ -311,7 +321,7 @@ function sendRequestError(res, err) {
   const isUriErr = err instanceof URIError;
   const status = isUriErr
     ? 400
-    : ((err && (err.status === 400 || err.status === 403 || err.status === 408 || err.status === 413)) ? err.status : 500);
+    : ((err && [400, 401, 403, 404, 408, 409, 413].includes(err.status)) ? err.status : 500);
   const headers = status === 413 ? { Connection: 'close' } : undefined;
   const message = isUriErr ? 'Đường dẫn URL không hợp lệ.' : (err?.message || 'Lỗi máy chủ nội bộ.');
   if (!res.headersSent) {
@@ -424,7 +434,7 @@ async function handleHttpRequest(req, res) {
         sendJSON(res, 400, { success: false, message: 'Xác nhận mật khẩu không khớp.' });
         return;
       }
-      const existing = await auth.findUserByUsername(username);
+      const existing = await (typeof auth.findUserByUsernameFresh === 'function' ? auth.findUserByUsernameFresh(username) : auth.findUserByUsername(username));
       if (existing) {
         sendJSON(res, 409, { success: false, message: 'Tài khoản đã tồn tại. Vui lòng chuyển sang tab Đăng nhập.' });
         return;
@@ -503,7 +513,7 @@ async function handleHttpRequest(req, res) {
         return;
       }
 
-      const user = await auth.findUserByUsername(username);
+      const user = await (typeof auth.findUserByUsernameFresh === 'function' ? auth.findUserByUsernameFresh(username) : auth.findUserByUsername(username));
       if (!user) {
         const fail = auth.recordLoginFailure(ip);
         sendJSON(res, 401, {
@@ -552,9 +562,10 @@ async function handleHttpRequest(req, res) {
 
   // [POST] /api/auth/logout
   if (method === 'POST' && pathname === '/api/auth/logout') {
-    const sessionUser = getSessionUser(req);
-    if (sessionUser && sessionUser.token) {
-      auth.deleteSession(sessionUser.token);
+    const logoutToken = getRequestSessionToken(req);
+    if (logoutToken) {
+      if (typeof auth.deleteSessionPersisted === 'function') await auth.deleteSessionPersisted(logoutToken);
+      else await auth.deleteSession(logoutToken);
     }
     sendJSON(res, 200, { success: true }, { 'Set-Cookie': auth.clearSessionCookieHeader(isSecure) });
     return;
@@ -562,12 +573,12 @@ async function handleHttpRequest(req, res) {
 
   // [GET] /api/auth/me
   if (method === 'GET' && pathname === '/api/auth/me') {
-    const sessionUser = getSessionUser(req);
+    const sessionUser = await getSessionUser(req);
     if (!sessionUser) {
       sendJSON(res, 401, { authenticated: false, success: false, user: null });
       return;
     }
-    const user = await auth.findUserByUsername(sessionUser.username);
+    const user = await (typeof auth.findUserByUsernameFresh === 'function' ? auth.findUserByUsernameFresh(sessionUser.username) : auth.findUserByUsername(sessionUser.username));
     if (!user) {
       auth.deleteSession(sessionUser.token);
       sendJSON(res, 401, { authenticated: false, success: false, user: null }, { 'Set-Cookie': auth.clearSessionCookieHeader(isSecure) });
@@ -601,12 +612,12 @@ async function handleHttpRequest(req, res) {
 
   // [POST] /api/auth/change-profile
   if (method === 'POST' && pathname === '/api/auth/change-profile') {
-    const sessionUser = getSessionUser(req);
+    const sessionUser = await getSessionUser(req);
     if (!sessionUser) {
       sendJSON(res, 401, { success: false, message: 'Chưa đăng nhập.' });
       return;
     }
-    const user = await auth.findUserByUsername(sessionUser.username);
+    const user = await (typeof auth.findUserByUsernameFresh === 'function' ? auth.findUserByUsernameFresh(sessionUser.username) : auth.findUserByUsername(sessionUser.username));
     if (!user) {
       sendJSON(res, 401, { success: false, message: 'Tài khoản không tồn tại.' });
       return;
@@ -678,9 +689,9 @@ async function handleHttpRequest(req, res) {
         return;
       }
 
-      const updated = await auth.updateUser(user.username, patch);
+      const updated = await auth.updateUser(user.username, patch, { keepSessionToken: sessionUser.token });
       if (patch.passwordHash) {
-        auth.deleteOtherSessions(user.username, sessionUser.token);
+        auth.deleteOtherSessions(user.username, sessionUser.token, { persist: false });
       }
 
       sendJSON(res, 200, {
@@ -703,7 +714,7 @@ async function handleHttpRequest(req, res) {
 
   // [GET] /api/history - Lấy danh sách lịch sử thi của user (Bắt buộc authenticated session)
   if (method === 'GET' && pathname === '/api/history') {
-    const sessionUser = getSessionUser(req);
+    const sessionUser = await getSessionUser(req);
     if (!sessionUser) {
       sendJSON(res, 401, { success: false, message: 'Vui lòng đăng nhập để xem lịch sử làm bài.' });
       return;
@@ -722,7 +733,7 @@ async function handleHttpRequest(req, res) {
   if (method === 'POST' && pathname === '/api/history') {
     try {
       const body = await readJsonBody(req);
-      const sessionUser = getSessionUser(req);
+      const sessionUser = await getSessionUser(req);
       // BẢO MẬT: Guest không được phép khai username của account khác!
       const username = sessionUser ? sessionUser.username : 'guest';
       const pin = body.pin || '';
@@ -730,7 +741,9 @@ async function handleHttpRequest(req, res) {
       let authoritativeRecord = null;
 
       // 1. Multiplayer: Tạo history từ server room state nếu phòng tồn tại
-      const rawRoom = pin ? roomsManager.getRawRoom(pin) : null;
+      const activeRoom = pin ? roomsManager.getRawRoom(pin) : null;
+      const requestedSessionId = body.gameSessionId;
+      const rawRoom = activeRoom && (!requestedSessionId || requestedSessionId === activeRoom.sessionId) ? activeRoom : null;
       if (rawRoom) {
         const playerId = body.playerId || body.id;
         const playerToken = body.playerToken || req.headers['x-player-token'];
@@ -743,10 +756,13 @@ async function handleHttpRequest(req, res) {
 
         // B. Nếu là logged-in user và không có token: CHỈ match qua account binding do server gán lúc join
         if (!playerToken && sessionUser) {
-          player = (rawRoom.players || []).find(p =>
-            (p.accountUserId && sessionUser.userId && p.accountUserId === sessionUser.userId) ||
-            (p.accountUsername && sessionUser.username && p.accountUsername.toLowerCase() === sessionUser.username.toLowerCase())
+          const matches = (rawRoom.players || []).filter(p =>
+            (!playerId || p.id === playerId) && !p.isHost && (
+              (p.accountUserId && sessionUser.userId && String(p.accountUserId) === String(sessionUser.userId)) ||
+              (p.accountUsername && sessionUser.username && p.accountUsername.toLowerCase() === sessionUser.username.toLowerCase())
+            )
           );
+          if (matches.length === 1) player = matches[0];
         }
 
         // Tuyệt đối KHÔNG fallback theo p.nick! Nếu không xác minh được danh tính -> Từ chối!
@@ -759,159 +775,57 @@ async function handleHttpRequest(req, res) {
         }
 
         if (rawRoom.status !== 'finished') {
-          if (rawRoom.currentQ >= (rawRoom.questions || []).length - 1 || rawRoom.phase === 'result') {
-            await roomsManager.finishAndArchiveRoom(pin);
-          } else {
-            sendJSON(res, 409, { success: false, message: 'Phòng thi chưa kết thúc.' });
-            return;
-          }
+          sendJSON(res, 409, { success: false, message: 'Phòng thi chưa kết thúc.' });
+          return;
+        }
+        if (player.accountUserId && sessionUser && String(player.accountUserId) !== String(sessionUser.userId)) {
+          sendJSON(res, 403, { success: false, message: 'Kết quả thuộc tài khoản khác.' });
+          return;
         }
         await roomsManager.finishAndArchiveRoom(pin);
-
-        if (sessionUser) {
-          player.accountUsername = sessionUser.username;
-          player.accountUserId = sessionUser.userId || player.accountUserId;
-        }
-
-        const candidatePlayers = (rawRoom.players || []).filter(p => !p.isHost).sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0));
-        const playerRankIndex = candidatePlayers.findIndex(p => p.id === player.id);
-        const rank = playerRankIndex >= 0 ? playerRankIndex + 1 : (Number(body.rank) || 1);
-        const totalPlayers = Math.max(candidatePlayers.length, Number(body.totalPlayers) || 1);
-
-        const questions = rawRoom.questions || [];
-        let serverScore = Number(player.score) || 0;
-        let correctCount = 0;
-        const answersDetail = [];
-
-        for (let qIdx = 0; qIdx < questions.length; qIdx++) {
-          const q = questions[qIdx];
-          const ansRecord = rawRoom.answers && rawRoom.answers[qIdx] && rawRoom.answers[qIdx][player.id];
-          const isCorrect = ansRecord ? !!ansRecord.isCorrect : false;
-          if (isCorrect) correctCount++;
-          const isMulti = roomsManager.isMultiChoiceQuestion(q);
-          const correctChoices = roomsManager.getCorrectChoices(q);
-          const fallbackAns = (body.details && body.details[qIdx]) || {};
-          const userChoices = ansRecord
-            ? (Array.isArray(ansRecord.choices) ? ansRecord.choices : (typeof ansRecord.choice === 'number' && ansRecord.choice >= 0 ? [ansRecord.choice] : []))
-            : (Array.isArray(fallbackAns.userChoices) ? fallbackAns.userChoices : (typeof fallbackAns.userChoice === 'number' && fallbackAns.userChoice >= 0 ? [fallbackAns.userChoice] : []));
-          answersDetail.push({
-            questionIndex: qIdx,
-            questionType: isMulti ? 'multiple' : 'single',
-            questionText: q.text || q.questionText || '',
-            choices: Array.isArray(q.choices) ? q.choices : [],
-            correctChoice: correctChoices[0] ?? (typeof q.correct === 'number' ? q.correct : (q.correctChoice ?? -1)),
-            correctChoices: correctChoices,
-            questionVersionId: q.versionId || null,
-            userChoice: ansRecord ? ansRecord.choice : (fallbackAns.userChoice !== undefined ? fallbackAns.userChoice : -1),
-            userChoices: userChoices,
-            isCorrect: isCorrect,
-            earned: ansRecord ? ansRecord.scoreAwarded : 0,
-            scoreAwarded: ansRecord ? ansRecord.scoreAwarded : 0,
-            responseTimeMs: ansRecord ? ansRecord.responseTimeMs : 0,
-            streakBefore: ansRecord ? ansRecord.streakBefore : 0,
-            streakAfter: ansRecord ? ansRecord.streakAfter : 0,
-          });
-        }
-
-        const totalQuestions = questions.length;
-        const ratioPct = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
-
-        authoritativeRecord = {
-          id: `attempt-${rawRoom.sessionId}-${player.id}`,
-          gameSessionId: rawRoom.sessionId,
-          username: player.accountUsername || (sessionUser ? sessionUser.username : 'guest'),
-          accountUserId: player.accountUserId || (sessionUser ? sessionUser.userId : null),
-          quizId: rawRoom.examId || null,
-          pin: rawRoom.pin,
-          roomTitle: rawRoom.title,
-          examTitle: rawRoom.title,
-          score: serverScore,
-          maxScore: totalQuestions * 100,
-          correctCount,
-          wrongCount: totalQuestions - correctCount,
-          totalQuestions,
-          ratioPct,
-          accuracyPct: ratioPct,
-          rank,
-          totalPlayers,
-          formattedTime: new Date().toLocaleString('vi-VN'),
-          finishedAt: Date.now(),
-          details: answersDetail,
-          answersDetail,
-        };
+        authoritativeRecord = roomsManager.getPlayerHistory(rawRoom, player);
       }
 
-      // 2. Tra cứu Game Session đã lưu nếu phòng không còn active trong bộ nhớ
+      // Archived results require a server-saved identity proof; never match nickname.
       if (!authoritativeRecord && pin) {
-        try {
-          const pool = require('./db/pool.js');
-          const sessRes = await pool.query(
-            `SELECT * FROM game_sessions WHERE room_code = $1 ORDER BY created_at DESC LIMIT 1`,
-            [pin]
-          );
-          if (sessRes.rows.length > 0) {
-            const sess = sessRes.rows[0];
-            const stats = typeof sess.stats === 'string' ? JSON.parse(sess.stats) : (sess.stats || {});
-            const matrix = stats.candidatesMatrix || [];
-            const cand = matrix.find(c => c.id === (body.playerId || body.id) || (body.nick && c.nick === body.nick));
-            if (cand || sessionUser) {
-              const candScore = cand ? cand.score : Number(body.score) || 0;
-              const candRank = cand ? (matrix.indexOf(cand) + 1) : (Number(body.rank) || 1);
-              const qStats = stats.questionsStats || [];
-              const incomingAns = Array.isArray(body.details) ? body.details : [];
-              const questionsDetail = qStats.map((qs, i) => {
-                const inAns = incomingAns[i] || {};
-                const corrChoices = Array.isArray(qs.correctIndices) && qs.correctIndices.length > 0
-                  ? qs.correctIndices
-                  : (qs.correctIndex !== undefined ? [qs.correctIndex] : (Array.isArray(inAns.correctChoices) ? inAns.correctChoices : []));
-                const usrChoices = Array.isArray(inAns.userChoices)
-                  ? inAns.userChoices
-                  : (typeof inAns.userChoice === 'number' && inAns.userChoice >= 0 ? [inAns.userChoice] : []);
-                return {
-                  questionIndex: i,
-                  questionType: (qs.isMultiple || corrChoices.length > 1) ? 'multiple' : 'single',
-                  questionText: qs.text || '',
-                  choices: inAns.choices || [],
-                  correctChoice: qs.correctIndex !== undefined ? qs.correctIndex : inAns.correctChoice,
-                  correctChoices: corrChoices,
-                  userChoice: inAns.userChoice !== undefined ? inAns.userChoice : -1,
-                  userChoices: usrChoices,
-                  isCorrect: inAns.isCorrect !== undefined ? !!inAns.isCorrect : (cand && cand.answersMap ? cand.answersMap[i] : false),
-                  earned: inAns.earned || 0
-                };
-              });
-
-              authoritativeRecord = {
-                id: `attempt-${sess.id}-${body.playerId || (sessionUser ? sessionUser.userId : Date.now())}`,
-                gameSessionId: sess.id,
-                username: sessionUser ? sessionUser.username : (cand ? cand.nick : 'guest'),
-                accountUserId: sessionUser ? sessionUser.userId : null,
-                quizId: sess.quiz_id,
-                pin: sess.room_code,
-                roomTitle: sess.room_title,
-                examTitle: sess.room_title,
-                score: candScore,
-                maxScore: (qStats.length || 10) * 100,
-                correctCount: cand ? cand.correctCount : (Number(body.correctCount) || 0),
-                totalQuestions: qStats.length || Number(body.totalQuestions) || 10,
-                ratioPct: cand ? cand.ratioPct : (Number(body.accuracyPct) || 0),
-                accuracyPct: cand ? cand.ratioPct : (Number(body.accuracyPct) || 0),
-                rank: candRank,
-                totalPlayers: sess.total_players || matrix.length || 1,
-                formattedTime: sess.formatted_time || new Date().toLocaleString('vi-VN'),
-                finishedAt: Number(sess.ended_at || Date.now()),
-                details: questionsDetail,
-                answersDetail: questionsDetail,
-              };
-            }
-          }
-        } catch (e) {}
+        const pool = require('./db/pool.js');
+        const sessions = await pool.query(
+          requestedSessionId
+            ? `SELECT * FROM game_sessions WHERE room_code = $1 AND id = $2 LIMIT 1`
+            : `SELECT * FROM game_sessions WHERE room_code = $1 ORDER BY created_at DESC LIMIT 1`,
+          requestedSessionId ? [pin, requestedSessionId] : [pin]
+        );
+        const session = sessions.rows[0];
+        if (!session) {
+          sendJSON(res, 404, { success: false, message: 'Không tìm thấy kết quả phòng thi.' });
+          return;
+        }
+        const rows = await pool.query('SELECT * FROM game_result_claims WHERE game_session_id = $1', [session.id]);
+        const playerId = body.playerId || body.id;
+        const token = body.playerToken || req.headers['x-player-token'];
+        const tokenHash = typeof token === 'string' && token ? crypto.createHash('sha256').update(token).digest('hex') : null;
+        const claims = rows.rows.filter(row => {
+          if (playerId && row.player_id !== playerId) return false;
+          if (row.account_user_id && sessionUser && String(row.account_user_id) !== String(sessionUser.userId)) return false;
+          if (token) return tokenHash === row.token_hash;
+          return row.account_user_id && sessionUser && String(row.account_user_id) === String(sessionUser.userId);
+        });
+        const claim = claims.length === 1 ? claims[0] : null;
+        if (!claim) {
+          sendJSON(res, 403, { success: false, message: 'Không thể xác minh danh tính người chơi trong kết quả đã lưu.' });
+          return;
+        }
+        authoritativeRecord = typeof claim.record === 'string' ? JSON.parse(claim.record) : claim.record;
       }
 
       // 3. Solo Quiz / Custom Exam: Server tự chấm lại theo Database Quiz
       if (!authoritativeRecord) {
         const quizId = body.quizId || body.examId;
-        let quiz = quizId ? await db.getQuizById(quizId, { internal: true, includeCorrect: true, requestingUser: sessionUser }) : null;
+        let quiz = quizId ? await db.getQuizById(quizId, { includeCorrect: true, requestingUser: sessionUser }) : null;
+        if (quizId && !quiz) {
+          sendJSON(res, 404, { success: false, message: 'Không tìm thấy đề thi hoặc bạn không có quyền truy cập.' });
+          return;
+        }
         const incomingAnswers = Array.isArray(body.answersDetail) ? body.answersDetail : (Array.isArray(body.details) ? body.details : []);
 
         if (quiz && Array.isArray(quiz.questions) && quiz.questions.length > 0) {
@@ -929,7 +843,18 @@ async function handleHttpRequest(req, res) {
               ? ans.userChoices
               : (typeof ans.userChoice === 'number' && ans.userChoice >= 0 ? [ans.userChoice] : (typeof ans.choice === 'number' && ans.choice >= 0 ? [ans.choice] : []));
             const toChoiceInt = v => (v === null || v === undefined || typeof v === 'boolean' || typeof v === 'object' || (typeof v === 'string' && !v.trim())) ? NaN : Number(v);
+            if (rawChoices.some(value => {
+              const index = toChoiceInt(value);
+              return !Number.isInteger(index) || index < 0 || index >= (q.choices || []).length;
+            })) {
+              sendJSON(res, 400, { success: false, message: 'Lựa chọn đáp án không hợp lệ.' });
+              return;
+            }
             const userChoices = Array.from(new Set(rawChoices.map(toChoiceInt).filter(n => Number.isInteger(n) && n >= 0 && n < (q.choices || []).length))).sort((a, b) => a - b);
+            if (!isMulti && rawChoices.length > 1) {
+              sendJSON(res, 400, { success: false, message: 'Câu hỏi một đáp án chỉ được chọn một lựa chọn.' });
+              return;
+            }
             const userChoice = userChoices.length > 0 ? userChoices[0] : -1;
             const isCorrect = isMulti
               ? (correctChoices.length > 0 && userChoices.length === correctChoices.length && userChoices.every((v, idx) => v === correctChoices[idx]))
@@ -958,9 +883,16 @@ async function handleHttpRequest(req, res) {
             });
           }
 
+          if (body.submissionId !== undefined && (typeof body.submissionId !== 'string' || !/^[a-zA-Z0-9_.:-]{1,100}$/.test(body.submissionId))) {
+            sendJSON(res, 400, { success: false, message: 'Mã lần nộp không hợp lệ.' });
+            return;
+          }
+          const submissionId = body.submissionId || crypto.randomUUID();
+          const soloAttemptId = 'attempt-solo-' + crypto.createHash('sha256')
+            .update(JSON.stringify([quiz.id, sessionUser?.userId || 'guest', submissionId])).digest('hex');
           const ratioPct = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
           authoritativeRecord = {
-            id: `attempt-solo-${quiz.id}-${sessionUser ? sessionUser.userId : Date.now()}`,
+            id: soloAttemptId,
             username,
             accountUserId: sessionUser ? sessionUser.userId : null,
             quizId: quiz.id,
@@ -968,7 +900,7 @@ async function handleHttpRequest(req, res) {
             roomTitle: body.roomTitle || quiz.title,
             examTitle: quiz.title,
             score: calculatedScore,
-            maxScore: totalQuestions * 100,
+            maxScore: quiz.questions.reduce((sum, question) => sum + (question.points || quiz.pointsPerQ || 100), 0),
             correctCount,
             wrongCount: totalQuestions - correctCount,
             totalQuestions,
@@ -987,12 +919,23 @@ async function handleHttpRequest(req, res) {
       // 4. Luyện tập / Đề thi tùy chỉnh của người dùng (Bắt buộc tài khoản đã đăng nhập)
       if (!authoritativeRecord && sessionUser && Array.isArray(body.details) && body.details.length > 0) {
         const incomingAnswers = body.details;
+        const numericFields = ['score', 'maxScore', 'correctCount', 'accuracyPct', 'rank', 'totalPlayers'];
+        const invalid = numericFields.some(key => body[key] !== undefined &&
+          (!Number.isInteger(body[key]) || body[key] < 0 || body[key] > 2147483647)) ||
+          incomingAnswers.some(ans => !ans || typeof ans !== 'object' || Array.isArray(ans) ||
+            (ans.isCorrect !== undefined && typeof ans.isCorrect !== 'boolean') ||
+            (ans.earned !== undefined && (!Number.isInteger(ans.earned) || ans.earned < 0 || ans.earned > 2147483647)) ||
+            (ans.responseTimeMs !== undefined && (!Number.isSafeInteger(ans.responseTimeMs) || ans.responseTimeMs < 0)));
+        if (invalid) {
+          sendJSON(res, 400, { success: false, message: 'Dữ liệu kết quả luyện tập không hợp lệ.' });
+          return;
+        }
         let calculatedScore = 0;
         let correctCount = 0;
         const totalQuestions = incomingAnswers.length;
         const answersDetail = incomingAnswers.map((ans, i) => {
           const isCorrect = !!ans.isCorrect;
-          const earned = isCorrect ? (Number(ans.earned) || 100) : 0;
+          const earned = isCorrect ? (ans.earned ?? 100) : 0;
           if (isCorrect) correctCount++;
           calculatedScore += earned;
           const corrChoices = Array.isArray(ans.correctChoices)
@@ -1017,8 +960,13 @@ async function handleHttpRequest(req, res) {
         });
 
         const ratioPct = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
-        const hasExplicitCorrectCount = body.correctCount !== undefined && body.correctCount !== null && body.correctCount !== '' && Number.isFinite(Number(body.correctCount));
-        const hasExplicitAccuracy = body.accuracyPct !== undefined && body.accuracyPct !== null && body.accuracyPct !== '' && Number.isFinite(Number(body.accuracyPct));
+        if (!Number.isInteger(calculatedScore) || calculatedScore > 2147483647 ||
+            (body.correctCount !== undefined && body.correctCount !== correctCount) ||
+            (body.accuracyPct !== undefined && body.accuracyPct !== ratioPct) ||
+            (body.score !== undefined && body.score !== calculatedScore)) {
+          sendJSON(res, 400, { success: false, message: 'Kết quả luyện tập không khớp với chi tiết đáp án.' });
+          return;
+        }
         authoritativeRecord = {
           id: `attempt-practice-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           username,
@@ -1027,13 +975,13 @@ async function handleHttpRequest(req, res) {
           pin: body.pin || '',
           roomTitle: body.roomTitle || 'Bài làm luyện tập',
           examTitle: body.roomTitle || 'Bài làm luyện tập',
-          score: Number(body.score) || calculatedScore,
+          score: calculatedScore,
           maxScore: Number(body.maxScore) || (totalQuestions * 100),
-          correctCount: hasExplicitCorrectCount ? Number(body.correctCount) : correctCount,
+          correctCount,
           wrongCount: totalQuestions - correctCount,
           totalQuestions,
-          ratioPct: hasExplicitAccuracy ? Number(body.accuracyPct) : ratioPct,
-          accuracyPct: hasExplicitAccuracy ? Number(body.accuracyPct) : ratioPct,
+          ratioPct,
+          accuracyPct: ratioPct,
           rank: Number(body.rank) || 1,
           totalPlayers: Number(body.totalPlayers) || 1,
           formattedTime: new Date().toLocaleString('vi-VN'),
@@ -1063,7 +1011,7 @@ async function handleHttpRequest(req, res) {
 
   // [GET] /api/history/hosted - Lấy danh sách phòng thi đã tổ chức của chủ phòng (Bắt buộc authenticated session)
   if (method === 'GET' && pathname === '/api/history/hosted') {
-    const sessionUser = getSessionUser(req);
+    const sessionUser = await getSessionUser(req);
     if (!sessionUser) {
       sendJSON(res, 401, { success: false, message: 'Vui lòng đăng nhập để xem lịch sử tổ chức phòng.' });
       return;
@@ -1080,7 +1028,7 @@ async function handleHttpRequest(req, res) {
 
   // [POST] /api/history/hosted - Kết thúc và lưu trữ phòng thi từ server room state (Chỉ Host thật sự)
   if (method === 'POST' && pathname === '/api/history/hosted') {
-    const sessionUser = getSessionUser(req);
+    const sessionUser = await getSessionUser(req);
     if (!sessionUser) {
       sendJSON(res, 401, { success: false, message: 'Yêu cầu đăng nhập tài khoản Host.' });
       return;
@@ -1117,7 +1065,7 @@ async function handleHttpRequest(req, res) {
 
   // 1. [GET] /api/storage/private
   if (method === 'GET' && pathname === '/api/storage/private') {
-    const sessionUser = getSessionUser(req);
+    const sessionUser = await getSessionUser(req);
     if (!sessionUser) {
       sendJSON(res, 401, { success: false, message: 'Chưa đăng nhập. Vui lòng đăng nhập để xem kho đề thi cá nhân.' });
       return;
@@ -1134,7 +1082,7 @@ async function handleHttpRequest(req, res) {
 
   // 2. [POST] /api/storage/private
   if (method === 'POST' && pathname === '/api/storage/private') {
-    const sessionUser = getSessionUser(req);
+    const sessionUser = await getSessionUser(req);
     if (!sessionUser) {
       sendJSON(res, 401, { success: false, message: 'Chưa đăng nhập. Vui lòng đăng nhập để lưu đề thi vào kho cá nhân.' });
       return;
@@ -1148,8 +1096,7 @@ async function handleHttpRequest(req, res) {
         Array.isArray(examData) ||
         typeof examData.title !== 'string' ||
         !examData.title.trim() ||
-        !Array.isArray(examData.questions) ||
-        examData.questions.length === 0
+        !validQuestions(examData.questions) || !validExamSettings(examData)
       ) {
         sendJSON(res, 400, { success: false, message: 'Dữ liệu đề thi không hợp lệ! Đề thi cần có tiêu đề và ít nhất 1 câu hỏi.' });
         return;
@@ -1165,7 +1112,7 @@ async function handleHttpRequest(req, res) {
 
   // 3. [DELETE] /api/storage/private/:id
   if (method === 'DELETE' && pathname.startsWith('/api/storage/private/')) {
-    const sessionUser = getSessionUser(req);
+    const sessionUser = await getSessionUser(req);
     if (!sessionUser) {
       sendJSON(res, 401, { success: false, message: 'Chưa đăng nhập.' });
       return;
@@ -1247,7 +1194,7 @@ async function handleHttpRequest(req, res) {
 
   // 4b. [POST] /api/storage/public/check-share - Kiểm tra tỷ lệ khác biệt trước khi chia sẻ
   if (method === 'POST' && pathname === '/api/storage/public/check-share') {
-    const sessionUser = getSessionUser(req);
+    const sessionUser = await getSessionUser(req);
     if (!sessionUser) {
       sendJSON(res, 401, { success: false, message: 'Chưa đăng nhập. Vui lòng đăng nhập để chia sẻ đề thi.' });
       return;
@@ -1261,8 +1208,7 @@ async function handleHttpRequest(req, res) {
         Array.isArray(incomingExam) ||
         typeof incomingExam.title !== 'string' ||
         !incomingExam.title.trim() ||
-        !Array.isArray(incomingExam.questions) ||
-        incomingExam.questions.length === 0
+        !validQuestions(incomingExam.questions) || !validExamSettings(incomingExam)
       ) {
         sendJSON(res, 400, { success: false, message: 'Dữ liệu đề thi không hợp lệ! Đề thi cần có tiêu đề và ít nhất 1 câu hỏi.' });
         return;
@@ -1278,7 +1224,7 @@ async function handleHttpRequest(req, res) {
 
   // 5. [POST] /api/storage/public/share
   if (method === 'POST' && pathname === '/api/storage/public/share') {
-    const sessionUser = getSessionUser(req);
+    const sessionUser = await getSessionUser(req);
     if (!sessionUser) {
       sendJSON(res, 401, { success: false, message: 'Chưa đăng nhập. Vui lòng đăng nhập để chia sẻ đề thi.' });
       return;
@@ -1292,8 +1238,7 @@ async function handleHttpRequest(req, res) {
         Array.isArray(incomingExam) ||
         typeof incomingExam.title !== 'string' ||
         !incomingExam.title.trim() ||
-        !Array.isArray(incomingExam.questions) ||
-        incomingExam.questions.length === 0
+        !validQuestions(incomingExam.questions) || !validExamSettings(incomingExam)
       ) {
         sendJSON(res, 400, { success: false, message: 'Dữ liệu đề thi không hợp lệ! Đề thi cần có tiêu đề và ít nhất 1 câu hỏi.' });
         return;
@@ -1326,7 +1271,7 @@ async function handleHttpRequest(req, res) {
 
       const sharedExam = {
         ...incomingExam,
-        id: `exam-${Date.now()}`,
+        id: `exam-${crypto.randomUUID()}`,
         code: newCode,
         isPublic: true,
         parentCode: similarity.parentCode || incomingExam.parentCode || '',
@@ -1352,7 +1297,7 @@ async function handleHttpRequest(req, res) {
 
   // 6. [DELETE] /api/storage/public/:id - Chỉ cho phép chủ sở hữu thực hoặc admin xóa đề thi công khai
   if (method === 'DELETE' && pathname.startsWith('/api/storage/public/')) {
-    const sessionUser = getSessionUser(req);
+    const sessionUser = await getSessionUser(req);
     if (!sessionUser) {
       sendJSON(res, 401, { success: false, message: 'Chưa đăng nhập.' });
       return;
@@ -1374,7 +1319,7 @@ async function handleHttpRequest(req, res) {
 
   // 7. [POST] /api/storage/public/save-to-private
   if (method === 'POST' && pathname === '/api/storage/public/save-to-private') {
-    const sessionUser = getSessionUser(req);
+    const sessionUser = await getSessionUser(req);
     if (!sessionUser) {
       sendJSON(res, 401, { success: false, message: 'Chưa đăng nhập. Vui lòng đăng nhập để lưu đề về máy.' });
       return;
@@ -1395,7 +1340,10 @@ async function handleHttpRequest(req, res) {
       // Tạo bản sao cho Private Storage của giáo viên
       const newPrivateExam = {
         ...targetExam,
-        id: `exam-${Date.now()}`,
+        sharedBy: '',
+        sharedAt: '',
+        questions: targetExam.questions.map(q => ({ ...q, id: crypto.randomUUID(), versionId: undefined })),
+        id: `exam-${crypto.randomUUID()}`,
         code: `#${Math.random().toString(16).slice(2, 6)}`,
         parentCode: targetExam.code,
         copiesIssued: 0,
@@ -1421,12 +1369,12 @@ async function handleHttpRequest(req, res) {
   // MULTIPLAYER ROOM ENDPOINTS
   // ══════════════════════════════════════════════════════════
 
-  function requireRoomHost(req, pin) {
+  async function requireRoomHost(req, pin) {
     const rawRoom = roomsManager.getRawRoom(pin);
     if (!rawRoom) {
       return { ok: false, status: 404, message: 'Phòng thi không tồn tại hoặc đã hết hạn!' };
     }
-    const sessionUser = getSessionUser(req);
+    const sessionUser = await getSessionUser(req);
     if (!sessionUser) {
       return { ok: false, status: 401, message: 'Yêu cầu đăng nhập tài khoản Host.' };
     }
@@ -1439,7 +1387,7 @@ async function handleHttpRequest(req, res) {
   // [POST] /api/rooms - Tạo phòng thi (Bắt buộc authenticated session)
   if (method === 'POST' && pathname === '/api/rooms') {
     try {
-      const sessionUser = getSessionUser(req);
+      const sessionUser = await getSessionUser(req);
       if (!sessionUser) {
         sendJSON(res, 401, { success: false, message: 'Chưa đăng nhập. Vui lòng đăng nhập để tạo phòng thi.' });
         return;
@@ -1524,6 +1472,10 @@ async function handleHttpRequest(req, res) {
           }
         }
 
+        if (!validQuestions(exam.questions) || !validExamSettings(exam)) {
+          sendJSON(res, 400, { success: false, message: 'Đề thi cần có ít nhất một câu hỏi hợp lệ, đầy đủ lựa chọn và đáp án.' });
+          return null;
+        }
         const room = await roomsManager.createRoom({
           pin: body.pin,
           hostUsername,
@@ -1553,7 +1505,7 @@ async function handleHttpRequest(req, res) {
     const pin = decodeURIComponent(parts[0]);
     const subAction = parts[1] ? decodeURIComponent(parts[1]) : '';
 
-    const sessionUser = getSessionUser(req);
+    const sessionUser = await getSessionUser(req);
     const rawRoom = roomsManager.getRawRoom(pin);
     if (!rawRoom) {
       sendJSON(res, 404, { success: false, message: 'Phòng thi không tồn tại hoặc đã hết hạn!' });
@@ -1768,7 +1720,7 @@ async function handleHttpRequest(req, res) {
     if (!match) { sendJSON(res, 400, { success: false, message: 'Đường dẫn không hợp lệ' }); return; }
     const pin = decodeURIComponent(match[1]);
     const body = await readJsonBody(req);
-    const sessionUser = getSessionUser(req);
+    const sessionUser = await getSessionUser(req);
     const rawRoom = roomsManager.getRawRoom(pin);
     const isHost = isRoomHost(sessionUser, rawRoom);
     const result = roomsManager.removePlayer(pin, {
@@ -1789,7 +1741,7 @@ async function handleHttpRequest(req, res) {
     const match = pathname.match(/^\/api\/rooms\/([^/]+)\/kick$/);
     if (!match) { sendJSON(res, 400, { success: false, message: 'Đường dẫn không hợp lệ' }); return; }
     const pin = decodeURIComponent(match[1]);
-    const hostCheck = requireRoomHost(req, pin);
+    const hostCheck = await requireRoomHost(req, pin);
     if (!hostCheck.ok) {
       sendJSON(res, hostCheck.status, { success: false, message: hostCheck.message });
       return;
@@ -1807,7 +1759,7 @@ async function handleHttpRequest(req, res) {
     if (!match) { sendJSON(res, 400, { success: false, message: 'Đường dẫn không hợp lệ' }); return; }
     const pin = decodeURIComponent(match[1]);
     const body = await readJsonBody(req);
-    const sessionUser = getSessionUser(req);
+    const sessionUser = await getSessionUser(req);
     const rawRoom = roomsManager.getRawRoom(pin);
 
     const result = roomsManager.addPlayer(pin, {
@@ -1841,12 +1793,25 @@ async function handleHttpRequest(req, res) {
     const match = pathname.match(/^\/api\/rooms\/([^/]+)\/advance$/);
     if (!match) { sendJSON(res, 400, { success: false, message: 'Đường dẫn không hợp lệ' }); return; }
     const pin = decodeURIComponent(match[1]);
-    const hostCheck = requireRoomHost(req, pin);
+    const hostCheck = await requireRoomHost(req, pin);
     if (!hostCheck.ok) {
       sendJSON(res, hostCheck.status, { success: false, message: hostCheck.message });
       return;
     }
     const body = await readJsonBody(req);
+    const currentRoom = hostCheck.room;
+    const targetQ = Number(body.nextQ);
+    const targetPhase = body.phase || 'question';
+    if (body.phase !== undefined && !['question', 'result'].includes(body.phase)) {
+      sendJSON(res, 400, { success: false, message: 'Giai đoạn câu hỏi không hợp lệ.' });
+      return;
+    }
+    if (currentRoom.status === 'started' &&
+        (targetQ < currentRoom.currentQ ||
+         (targetQ === currentRoom.currentQ && currentRoom.phase === 'result' && targetPhase === 'question'))) {
+      sendJSON(res, 409, { success: false, message: 'Lệnh chuyển câu đã cũ; hãy đồng bộ lại trạng thái phòng.' });
+      return;
+    }
     const resAdv = roomsManager.advanceQuestion(pin, body.nextQ, body.phase);
     if (!resAdv.success) {
       sendJSON(res, 400, resAdv);
@@ -1903,7 +1868,7 @@ async function handleHttpRequest(req, res) {
     const match = pathname.match(/^\/api\/rooms\/([^/]+)\/lock$/);
     if (!match) { sendJSON(res, 400, { success: false, message: 'Đường dẫn không hợp lệ' }); return; }
     const pin = decodeURIComponent(match[1]);
-    const hostCheck = requireRoomHost(req, pin);
+    const hostCheck = await requireRoomHost(req, pin);
     if (!hostCheck.ok) {
       sendJSON(res, hostCheck.status, { success: false, message: hostCheck.message });
       return;
@@ -1920,7 +1885,7 @@ async function handleHttpRequest(req, res) {
     const match = pathname.match(/^\/api\/rooms\/([^/]+)\/start$/);
     if (!match) { sendJSON(res, 400, { success: false, message: 'Đường dẫn không hợp lệ' }); return; }
     const pin = decodeURIComponent(match[1]);
-    const hostCheck = requireRoomHost(req, pin);
+    const hostCheck = await requireRoomHost(req, pin);
     if (!hostCheck.ok) {
       sendJSON(res, hostCheck.status, { success: false, message: hostCheck.message });
       return;
@@ -1938,7 +1903,7 @@ async function handleHttpRequest(req, res) {
   // [DELETE] /api/rooms/:pin - Kết thúc và lưu trữ phòng thi vào PostgreSQL (Chỉ Host authenticated)
   if (method === 'DELETE' && pathname.startsWith('/api/rooms/')) {
     const pin = decodeURIComponent(pathname.replace('/api/rooms/', ''));
-    const hostCheck = requireRoomHost(req, pin);
+    const hostCheck = await requireRoomHost(req, pin);
     if (!hostCheck.ok) {
       sendJSON(res, hostCheck.status, { success: false, message: hostCheck.message });
       return;
@@ -1974,7 +1939,7 @@ async function handleHttpRequest(req, res) {
 
   // [POST] /api/ai/generate-questions - Chỉ người tạo đề / giáo viên đã đăng nhập
   if (method === 'POST' && pathname === '/api/ai/generate-questions') {
-    const sessionUser = getSessionUser(req);
+    const sessionUser = await getSessionUser(req);
     if (!sessionUser) {
       sendJSON(res, 401, { success: false, message: 'Vui lòng đăng nhập để sử dụng tính năng tạo câu hỏi AI.' });
       return;
@@ -2078,7 +2043,7 @@ async function handleHttpRequest(req, res) {
 
   // [POST] /api/ai/analyze-weakness - Chỉ chủ phòng / giáo viên đã đăng nhập
   if (method === 'POST' && pathname === '/api/ai/analyze-weakness') {
-    const sessionUser = getSessionUser(req);
+    const sessionUser = await getSessionUser(req);
     if (!sessionUser) {
       sendJSON(res, 401, { success: false, message: 'Vui lòng đăng nhập tài khoản Chủ phòng để xem phân tích AI.' });
       return;
@@ -2267,7 +2232,7 @@ async function handleHttpRequest(req, res) {
   }
 
   const PROTECTED_PAGES = new Set(['/dashboard.html', '/create-exam.html', '/create-room.html']);
-  if (PROTECTED_PAGES.has(pathname) && !getSessionUser(req)) {
+  if (PROTECTED_PAGES.has(pathname) && !(await getSessionUser(req))) {
     res.writeHead(302, { Location: '/index.html?needLogin=1&redirect=' + encodeURIComponent(pathname) });
     res.end();
     return;

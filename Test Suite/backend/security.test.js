@@ -312,7 +312,7 @@ test('delayed answer reveal, phase gates, host auth and Origin rejection over HT
   assert.deepEqual((await (await ownResult('unanswered', unanswered.playerToken)).json()).playerResult, { choice: -1, isCorrect: false, scoreEarned: 0, totalScore: 0, streak: 0 });
   const aResult = await (await ownResult('a', players[0].playerToken)).json();
   const storedA = rooms.getRawRoom(room.pin).answers[0].a;
-  assert.deepEqual(aResult.playerResult, { choice: 1, isCorrect: true, scoreEarned: storedA.scoreAwarded, totalScore: storedA.totalScoreAfter, streak: 3 });
+  assert.deepEqual(aResult.playerResult, { choice: 1, isCorrect: true, scoreEarned: storedA.scoreAwarded, totalScore: storedA.totalScoreAfter, streak: 1 });
   const bResult = await (await ownResult('b', players[1].playerToken)).json();
   assert.deepEqual(bResult.playerResult, { choice: 0, isCorrect: false, scoreEarned: 0, totalScore: 100, streak: 0 });
   assert.equal((await ownResult('a', players[1].playerToken)).status, 403);
@@ -320,7 +320,7 @@ test('delayed answer reveal, phase gates, host auth and Origin rejection over HT
   assert.equal((await fetch(base + route + '/result?q=0&playerId=a')).status, 403);
   const revealedBoard = rooms.getLeaderboard(room.pin);
   assert.equal(revealedBoard.find(p => p.id === 'a').score, storedA.totalScoreAfter);
-  assert.equal(revealedBoard.find(p => p.id === 'a').streak, 3);
+  assert.equal(revealedBoard.find(p => p.id === 'a').streak, 1);
   assert.equal(result.correctChoice, 1);
   assert.equal(result.explanation, 'Because B');
   assert.deepEqual(result.distribution, [1, 1]);
@@ -331,7 +331,7 @@ test('delayed answer reveal, phase gates, host auth and Origin rejection over HT
   assert.equal(rooms.getLeaderboard(room.pin).find(p => p.id === 'a').score, storedA.totalScoreAfter);
   rooms.submitAnswer(room.pin, { playerId: 'a', playerToken: players[0].playerToken, qIdx: 1, choice: 0 });
   assert.equal(rooms.getLeaderboard(room.pin).find(p => p.id === 'a').score, storedA.totalScoreAfter);
-  assert.equal(rooms.getLeaderboard(room.pin).find(p => p.id === 'a').streak, 3);
+  assert.equal(rooms.getLeaderboard(room.pin).find(p => p.id === 'a').streak, 1);
   noLeaks(await (await fetch(base + route)).json());
   assert.equal((await fetch(base + route + '/result?q=1')).status, 403);
   assert.equal((await fetch(base + route + '/result?q=0')).status, 403);
@@ -371,10 +371,10 @@ test('question snapshots preserve ranking, repeated opens, late joins and streak
   assert.equal(rooms.getLeaderboard(room.pin).find(p => p.id === 'a').score, score);
   rooms.advanceQuestion(room.pin, 1, 'question');
   rooms.submitAnswer(room.pin, { playerId: 'a', playerToken: a.playerToken, qIdx: 1, choice: 1 });
-  assert.equal(rooms.getLeaderboard(room.pin).find(p => p.id === 'a').streak, 3);
+  assert.equal(rooms.getLeaderboard(room.pin).find(p => p.id === 'a').streak, 1);
   assert.equal(room.players.find(p => p.id === 'a').streak, 0);
   rooms.advanceQuestion(room.pin, 1, 'question');
-  assert.equal(rooms.getLeaderboard(room.pin).find(p => p.id === 'a').streak, 3);
+  assert.equal(rooms.getLeaderboard(room.pin).find(p => p.id === 'a').streak, 1);
   await rooms.finishAndArchiveRoom(room.pin);
   assert.equal(rooms.getLeaderboard(room.pin).find(p => p.id === 'a').streak, 0);
 });

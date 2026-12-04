@@ -411,6 +411,14 @@
 
   window.logoutOnHome = async function() {
     const prevUsername = currentUser ? (currentUser.username || '') : '';
+    try {
+      const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+      if (!response.ok) throw new Error('Logout not confirmed');
+    } catch (error) {
+      openLoginModal('login');
+      showAuthMessage('error-login', 'Chưa thể đăng xuất. Kết nối có thể bị gián đoạn, vui lòng thử lại.', true);
+      return;
+    }
     currentUser = null;
     if (window.MQC_Auth) {
       window.MQC_Auth.clearToken(prevUsername);
@@ -419,9 +427,6 @@
       window.MQC_Storage.clearUser(prevUsername);
     }
     renderHeaderAuth(null);
-    try {
-      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
-    } catch(e) {}
     openLoginModal('login');
     showAuthMessage('error-login', 'Đã đăng xuất thành công.', true);
   };

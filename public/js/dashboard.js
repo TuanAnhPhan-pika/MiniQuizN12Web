@@ -631,13 +631,27 @@
 
   async function handleLogout(e) {
     if (e) e.preventDefault();
+    try {
+      const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+      if (!response.ok) throw new Error('Logout not confirmed');
+    } catch (error) {
+      let message = document.getElementById('logout-error');
+      if (!message) {
+        message = document.createElement('div');
+        message.id = 'logout-error';
+        message.className = 'error-msg show';
+        message.setAttribute('role', 'alert');
+        document.querySelector('.btn-logout').after(message);
+      }
+      message.textContent = 'Chưa thể đăng xuất. Vui lòng kiểm tra kết nối và thử lại.';
+      return;
+    }
     if (window.MQC_Auth) {
       window.MQC_Auth.clearToken(currentAuthUsername);
     }
     if (window.MQC_Storage && currentAuthUsername) {
       window.MQC_Storage.clearUser(currentAuthUsername);
     }
-    try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch (err) {}
     window.location.href = 'index.html?needLogin=1';
   }
 

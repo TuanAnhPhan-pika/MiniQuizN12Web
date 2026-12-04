@@ -88,6 +88,10 @@ function createPgHarness(options = {}) {
         return { rows, rowCount: rows.length };
       }
 
+      if (/FROM user_sessions WHERE token = \$1 AND expires_at > \$2/i.test(normalized)) {
+        const rows = state.user_sessions.filter(session => session.token === params[0] && session.expires_at > Number(params[1]));
+        return { rows, rowCount: rows.length };
+      }
       if (/INSERT INTO user_sessions/i.test(normalized)) {
         if (state.failSaveSession) {
           throw new Error('Simulated PostgreSQL write failure');

@@ -76,13 +76,19 @@ function createAuthHarness(clock = { now: 1_700_000_000_000 }) {
       dbUsers.set(lower, u);
       return u;
     },
-    async updateUser(username, patch) {
+    async updateUser(username, patch, options = {}) {
       const lower = String(username || '').toLowerCase();
       const u = dbUsers.get(lower);
       if (!u) return null;
       Object.assign(u, patch);
+      if (patch.passwordHash) {
+        for (const [token, session] of dbSessions) {
+          if (session.username.toLowerCase() === lower && token !== options.keepSessionToken) dbSessions.delete(token);
+        }
+      }
       return u;
     },
+    async getSession(token) { const session = dbSessions.get(token); return session && session.expiresAt > clock.now ? session : null; },
     async saveSession(token, username, expiresAt) {
       dbSessions.set(token, { token, username, expiresAt });
     },

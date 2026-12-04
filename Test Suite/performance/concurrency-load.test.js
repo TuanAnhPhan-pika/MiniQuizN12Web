@@ -86,6 +86,7 @@ function makeConcurrentServerHarness(t) {
       dbUsers.set(lower, u);
       return u;
     },
+    async getSession(token) { const s = dbSessions.get(token); return s && s.expiresAt > Date.now() ? s : null; },
     async saveSession(token, username, expiresAt) { dbSessions.set(token, { token, username, expiresAt }); },
     async deleteSession(token) { dbSessions.delete(token); },
     async deleteOtherSessions() {},
@@ -305,6 +306,11 @@ test('20 concurrent POST /api/history and /api/history/hosted archive hosted ses
     body: JSON.stringify({ phase: 'result', nextQ: 1 }),
   });
 
+  // Only the host may finish. Persist before clients request final histories.
+  await fetch(base + '/api/history/hosted', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer host-tok' },
+    body: JSON.stringify({ pin }),
+  });
   // Hammer /api/history (20 concurrent players) + /api/history/hosted (5 concurrent host calls)
   const calls = [
     ...joins.map((j, i) =>

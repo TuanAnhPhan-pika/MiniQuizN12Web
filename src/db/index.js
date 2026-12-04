@@ -22,7 +22,7 @@ const DATA_BACKEND = process.env.DATA_BACKEND || 'pg';
 if (DATA_BACKEND !== 'pg') throw new Error('Runtime CRUD requires DATA_BACKEND=pg');
 function useSupabase() { return false; } // Never fallback from pg to REST.
 
-async function findUserByUsername(username) {
+async function findUserByUsername(username, queryClient = pg) {
   const lower = String(username || '').toLowerCase();
   if (useSupabase()) {
     try {
@@ -64,7 +64,7 @@ async function findUserByUsername(username) {
 
   // PG Fallback
   try {
-    const res = await pg.query(
+    const res = await queryClient.query(
       `SELECT u.id, u.username, u.username_lower, u.display_name, u.password_hash, u.salt,
               u.created_at, u.last_name_change_at, u.last_password_change_at,
               p.avatar, p.bio, p.role
@@ -174,7 +174,7 @@ async function createUser({ username, displayName, passwordHash, salt }) {
   });
 }
 
-async function updateUser(username, patch) {
+async function updateUser(username, patch, { keepSessionToken = '' } = {}) {
   const lower = String(username || '').toLowerCase();
 
   if (useSupabase()) {
@@ -220,7 +220,12 @@ async function updateUser(username, patch) {
       values.push(lower);
       await client.query(`UPDATE users SET ${setClauses.join(', ')} WHERE username_lower = $${idx}`, values);
     }
-    return await findUserByUsername(username);
+    if (patch.passwordHash !== undefined) {
+      await client.query('DELETE FROM user_sessions WHERE LOWER(username) = $1 AND token != $2', [lower, keepSessionToken]);
+    }
+    const updated = await findUserByUsername(username, client);
+    if (!updated) throw new Error('Không thể đọc tài khoản vừa cập nhật.');
+    return updated;
   });
 }
 
@@ -260,7 +265,7 @@ async function deleteSession(token) {
     try { await supabase.from('user_sessions').delete().eq('token', token); } catch (e) {}
     return;
   }
-  try { await pg.query(`DELETE FROM user_sessions WHERE token = $1`, [token]); } catch (e) {}
+  await pg.query(`DELETE FROM user_sessions WHERE token = $1`, [token]);
 }
 
 async function deleteOtherSessions(username, exceptToken) {
@@ -402,7 +407,6 @@ async function getQuizById(quizId, { includeCorrect = false, requestingUser = nu
     const reqUid = typeof requestingUser === 'object' ? (requestingUser.userId || requestingUser.id) : null;
     const isOwner = (reqUid && row.owner_user_id === reqUid) ||
                     (row.owner_id && row.owner_id.toLowerCase() === reqUname) ||
-                    (row.shared_by && row.shared_by.toLowerCase() === reqUname) ||
                     (typeof requestingUser === 'object' && requestingUser.role === 'admin');
     if (!isOwner) {
       return null;
@@ -456,7 +460,7 @@ function parseStrictChoiceIndex(val) {
 
 async function saveQuiz(exam, ownerUsername, isPublic = false) {
   const rawQuizId = (typeof exam.id === 'string' || typeof exam.id === 'number') ? String(exam.id).trim() : '';
-  const quizId = /^[a-zA-Z0-9_.:-]{1,100}$/.test(rawQuizId) ? rawQuizId : `exam-${Date.now()}`;
+  const quizId = /^[a-zA-Z0-9_.:-]{1,100}$/.test(rawQuizId) ? rawQuizId : `exam-${crypto.randomUUID()}`;
   const rawCode = typeof exam.code === 'string' ? exam.code.trim() : '';
   const code = rawCode || `#${Math.random().toString(16).slice(2, 6)}`;
   const now = Date.now();
@@ -523,14 +527,25 @@ async function saveQuiz(exam, ownerUsername, isPublic = false) {
       const rawQId = (typeof q.id === 'string' || typeof q.id === 'number') ? String(q.id).trim() : '';
       let questionId = /^[a-zA-Z0-9_.:-]{1,100}$/.test(rawQId) && !rawQId.startsWith('temp-')
         ? rawQId
-        : `q-${quizId}-${idx + 1}-${Date.now().toString(36)}`;
+        : `q-${crypto.randomUUID()}`;
 
+      const existingQuestion = await client.query('SELECT owner_id, owner_user_id FROM questions WHERE id = $1', [questionId]);
+      const original = existingQuestion.rows[0];
+      if (original && !(original.owner_id === owner || (ownerUserId && original.owner_user_id === ownerUserId))) {
+        questionId = crypto.randomUUID();
+      }
       await client.query(
         `INSERT INTO questions (id, owner_id, owner_user_id, owner_username_snapshot)
          VALUES ($1, $2, $3, $4)
-         ON CONFLICT (id) DO UPDATE SET owner_user_id = COALESCE(EXCLUDED.owner_user_id, questions.owner_user_id)`,
+         ON CONFLICT (id) DO NOTHING`,
         [questionId, owner, ownerUserId, owner]
       );
+      const persistedOwner = (await client.query('SELECT owner_id, owner_user_id FROM questions WHERE id = $1', [questionId])).rows[0];
+      if (persistedOwner && !(persistedOwner.owner_id === owner || (ownerUserId && persistedOwner.owner_user_id === ownerUserId))) {
+        const err = new Error('Câu hỏi thuộc người dùng khác. Vui lòng thử lưu lại.');
+        err.status = 403;
+        throw err;
+      }
 
       // Tra cứu version mới nhất hiện có
       const lastVRes = await client.query(
@@ -652,7 +667,7 @@ async function deleteQuiz(quizId, userOrUsername) {
     `UPDATE quizzes 
      SET deleted_at = NOW(), status = 'archived' 
      WHERE id = $1 
-       AND (owner_user_id = $2 OR LOWER(owner_id) = $3 OR LOWER(shared_by) = $3 OR $4 = true)
+       AND (owner_user_id = $2 OR LOWER(owner_id) = $3 OR $4 = true)
      RETURNING id`,
     [quizId, ownerUserId, lower, userIsAdmin]
   );
@@ -951,6 +966,13 @@ async function saveHostedGameSession(hostUsername, sessionRecord) {
        ON CONFLICT (id) DO UPDATE SET room_title = EXCLUDED.room_title, status = 'finished', total_players = EXCLUDED.total_players, ended_at = EXCLUDED.ended_at, formatted_time = EXCLUDED.formatted_time, stats = EXCLUDED.stats`,
       [sessionId, host, sessionRecord.pin || '', sessionRecord.roomTitle || 'Phòng thi trực tuyến', sessionRecord.capacity || 40, candidates.length, sessionRecord.createdAt || (now - 60000), now, sessionRecord.formattedTime || new Date(now).toLocaleString('vi-VN'), JSON.stringify(stats), sessionRecord.createdAt || now]
     );
+    for (const claim of sessionRecord.resultClaims || []) {
+      await client.query(
+        `INSERT INTO game_result_claims (game_session_id, player_id, account_user_id, token_hash, record)
+         VALUES ($1, $2, $3, $4, $5) ON CONFLICT (game_session_id, player_id) DO NOTHING`,
+        [sessionId, claim.playerId, claim.accountUserId, claim.tokenHash, JSON.stringify(claim.record)]
+      );
+    }
     for (let i = 0; i < candidates.length; i++) {
       const c = candidates[i];
       const safeAv = typeof c.av === 'string' && /^[a-zA-Z0-9_-]{1,16}$/.test(c.av.trim()) ? c.av.trim() : '01';

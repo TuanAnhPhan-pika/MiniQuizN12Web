@@ -146,6 +146,15 @@ const SCHEMA_SQL = `
     created_at INTEGER
   );
 
+  CREATE TABLE game_result_claims (
+    game_session_id TEXT NOT NULL,
+    player_id TEXT NOT NULL,
+    account_user_id INTEGER,
+    token_hash TEXT NOT NULL,
+    record TEXT NOT NULL,
+    PRIMARY KEY (game_session_id, player_id)
+  );
+
   CREATE TABLE game_players (
     id TEXT PRIMARY KEY,
     game_session_id TEXT,

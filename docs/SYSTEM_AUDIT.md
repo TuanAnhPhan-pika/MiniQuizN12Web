@@ -1,6 +1,53 @@
 # Rà soát nghiệp vụ và API ngày 04/12/2026
 
-## Kết quả
+> Kiểm tra lại mới nhất: **654/654 Pass**, **56 EDGE**, browser riêng và coverage gate Pass. Còn điểm cấu hình TLS DB và game state RAM cần xác nhận trước triển khai; xem `docs/FINAL_REGRESSION_RECHECK.md`. Các mốc bên dưới là lịch sử.
+
+> Cập nhật cuối: **651/651 Pass**, **53 EDGE**, sau sửa quyền shared_by của bản sao private và xác thực phiên/password từ DB giữa hai HTTP server. Xem `docs/FINAL_AUTHORIZATION_REVIEW.md`; dữ liệu bên dưới là các mốc trước.
+
+> Kiểm tra cuối lỗi quan trọng: **647/647 Pass**, **51 Playwright E2E**, **49 EDGE**, sau sửa thu hồi phiên/password transaction/logout. Xem `docs/FINAL_CRITICAL_REVIEW.md`; các kết quả khác bên dưới là lịch sử.
+
+> Mốc mới nhất: **642/642 Pass**, **45 EDGE** sau rà giới hạn tổng điểm, metadata và ID. Xem `docs/DATA_BOUNDS_AUDIT.md`; các kết quả bên dưới là lịch sử.
+
+> Mốc mới nhất: **635/635 Pass**, **38 EDGE** sau kiểm tra request trễ, lịch sử solo và giới hạn số nguyên. Xem `docs/STATE_AND_HISTORY_AUDIT.md`; các số bên dưới là các mốc lịch sử.
+
+> Mốc mới nhất: **629/629 Pass**, **32 EDGE** sau sửa request advance trùng làm gia hạn câu và solo multi-choice lọc bỏ lựa chọn sai. Xem `docs/FOLLOWUP_AUDIT.md`; các kết quả khác bên dưới là lịch sử.
+
+> Kết quả mới nhất: **626/626 Pass** sau rà soát bổ sung; xem `docs/ADDITIONAL_AUDIT.md`. Các mốc trước được giữ để đối chiếu.
+
+> Cập nhật sau vòng sửa lặp: các lỗi EDGE bổ sung đã được sửa; `npm run test:all` hiện **621/621 Pass**. Xem `docs/EDGE_FLOW_AUDIT.md`. Con số 597/597 bên dưới là mốc trước khi mở rộng ca EDGE.
+
+## Trạng thái sau sửa — 04/12/2026 (Asia/Saigon)
+
+Đã xử lý cả 9 lỗi kỹ thuật và luật streak đã được duyệt. `npm run test:all` sau bản sửa cuối: **597/597 Pass, 0 Fail, 0 Skip, 0 Cancel**; kiểm tra cú pháp Pass. Gồm 480 test cũ và 117 test mở rộng, trong đó có **22 audit** và **49 Playwright E2E**. Audit đã nằm trong runner chung, không còn là bộ đỏ bị tách riêng.
+
+| Mã | Thay đổi |
+| --- | --- |
+| AUD-01 | API lịch sử trả 409 khi phòng chưa finished, kể cả câu cuối/phase result; không kết thúc phòng thay host. |
+| AUD-02 | Lưu danh tính tài khoản, SHA-256 token và kết quả cá nhân phía server vào bảng riêng `game_result_claims`. Khi phòng rời RAM, xác thực tài khoản/token rồi dùng kết quả đã lưu; không tin nickname, điểm hay chi tiết client gửi. Token sai không được fallback sang tài khoản. |
+| AUD-03 | Chấm solo theo quyền truy cập đề; không dùng internal bypass. ID bị từ chối/không tồn tại trả 404, không chuyển sang nhánh luyện tập do client khai. |
+| AUD-04 | Bản sao có ID câu mới; tầng DB tự tách ID khi trùng câu thuộc người khác, không ghi đè metadata chủ sở hữu hoặc version câu gốc. |
+| AUD-05 | Phòng kết thúc từ chối người mới; reconnect với token cũ hợp lệ vẫn xem kết quả. |
+| AUD-06 | Chặn advance sau finished/archived/cancelled; kết thúc nhiều lần vẫn chỉ lưu một lần. |
+| AUD-07/08 | Validator dùng chung ở API lưu/chia sẻ đề và tạo phòng, chặn mảng rỗng, null, câu thiếu nội dung/lựa chọn/đáp án hợp lệ trước khi ghi dữ liệu. |
+| AUD-09 | Đúng liên tiếp mới tăng streak; sai hoặc bỏ câu làm đứt chuỗi. Bonus dựa trên đáp án câu ngay trước, nộp trùng không tăng điểm/streak. |
+| AUD-10 | Từ chối ID trùng thuộc tính Object.prototype; map đáp án mới không có prototype và kiểm tra thuộc tính sở hữu. |
+
+Test bổ sung: AUD-R01–R08 kiểm tra cả đường hợp lệ và giả mạo, legacy thiếu chứng cứ danh tính, kết quả câu cuối, sao chép/sửa bản sao, validation không ghi dở dang, reconnect/kết thúc đồng thời và streak. AUD-E01 dùng Playwright thao tác trả lời/chuyển câu/kết thúc/tải lại/xem lịch sử, rồi giả lập phòng rời RAM. Ca này còn phát hiện ô điểm trên đầu trang hiện 0 sau reload kết quả; đã sửa đồng bộ lại ô điểm đó.
+
+Một số test cũ đã được cập nhật theo nghiệp vụ đã duyệt: host kết thúc trước khi lưu lịch sử, đọc đề solo theo quyền người dùng, fixture archived có chứng cứ danh tính và streak câu đầu bắt đầu từ 1. Không xóa test lỗi hoặc skip để đạt kết quả xanh.
+
+### Migration và giới hạn kiểm chứng
+
+- Migration mới: `src/db/migrations/008_private_game_result_claims.sql`; hệ thống migration hiện có tự áp dụng khi khởi động server. Bảng mới bật RLS, thu hồi quyền anon/authenticated nếu các role tồn tại; dữ liệu này không nằm trong stats trả cho client.
+- Phòng cũ không có chứng cứ danh tính sẽ bị từ chối nhận lại kết quả bằng ID/nickname. Lịch sử đã lưu trước đó vẫn được giữ.
+- Không tự sửa metadata chủ câu hỏi cũ, không đổi dữ liệu production. Chưa push/deploy.
+- Test chạy local, HTTP thật, SQLite in-memory và browser thật; không phải kiểm chứng PostgreSQL/Supabase production hay RLS trên DB thật. Test migration hiện có kiểm tra thứ tự/thực thi qua pool giả, không chứng minh migration đã chạy trên PostgreSQL.
+- Chưa đo lại coverage hoặc tải web public trong lượt này.
+
+## Hồ sơ trước khi sửa (giữ để đối chiếu)
+
+
+## Kết quả trước khi sửa
 
 - Bộ thông thường `npm run test:all`: **574 Pass / 0 Fail**, gồm kiểm tra cú pháp, 480 test cũ và 94 test mở rộng.
 - Bộ audit mới `npm run test:audit`: **14 test, 4 Pass / 10 Fail**, không skip hoặc cancel. Các assertion thất bại tái hiện 9 vấn đề kỹ thuật và 1 kỳ vọng streak cần xác nhận nghiệp vụ.
@@ -8,7 +55,7 @@
 - Audit dùng HTTP thật tới server local cô lập, SQLite in-memory và trạng thái phòng trong RAM test. Không chạy request khai thác vào web deploy hoặc DB thật. Không gọi AI thật.
 - Bộ audit nằm riêng tại `tests/integration/system-audit.integration.test.js`; **chưa nằm trong `test:all`**. Do đó test:all vẫn có thể xanh trong khi audit đỏ. Chưa sửa code sản phẩm trong lượt audit này.
 
-## Các vấn đề đã tái hiện
+## Các vấn đề đã tái hiện trước khi sửa
 
 ### AUD-03 — Cao: API lịch sử trả nội dung và đáp án của đề riêng tư cho tài khoản khác
 
@@ -78,7 +125,7 @@
 - Vị trí: `src/rooms/manager.js:569`, dùng `room.answers[qIdx][player.id]` trên object thường để kiểm tra tồn tại.
 - Hướng xử lý: ID do server sinh/validate; map không có prototype hoặc Map; kiểm tra thuộc tính sở hữu thật. Đây là lỗi va chạm tên thuộc tính, không phải bằng chứng đã khai thác prototype pollution.
 
-## AUD-09 — Quy tắc cần chốt: Không trả lời một câu có làm đứt streak không?
+## AUD-09 — Quy tắc đã duyệt: Bỏ câu làm đứt streak
 
 - Thử đúng câu 1 → bỏ qua câu 2 đến hết giờ → đúng câu 3.
 - Thực tế: câu 3 có streak **2**, được **110 điểm** khi trả lời nhanh; hệ thống chỉ reset streak khi nhận đáp án sai, không reset khi không trả lời.
@@ -91,7 +138,7 @@
 - AUD-C03: token người chơi sai không nộp được và không đọc được kết quả cá nhân.
 - AUD-C04: nộp trùng giữ đáp án đầu, không cộng điểm lần hai.
 
-## Thứ tự xử lý đề xuất
+## Thứ tự xử lý đã thực hiện
 
 1. Sửa ba nhánh phân quyền/lifecycle trong API history: AUD-03, AUD-01, AUD-02.
 2. Khóa trạng thái cuối và quyền tham gia lại: AUD-06, AUD-05.

@@ -47,7 +47,7 @@ function loadIsolatedModule(relPath, overrides = {}, extraTail = '', extraEnv = 
  */
 async function startIsolatedServer(options = {}) {
   const { aiClientFactory = null, extraEnv = {} } = options;
-  const sqlitePool = createSqliteTestDb();
+  const sqlitePool = options.sqlitePool || createSqliteTestDb();
 
   const dbIndex = loadIsolatedModule('src/db/index.js', {
     './pool.js': sqlitePool,
@@ -147,7 +147,7 @@ async function startIsolatedServer(options = {}) {
         server.closeAllConnections();
       }
       await new Promise(resolve => server.close(() => resolve()));
-      sqlitePool.close();
+      if (!options.sqlitePool) sqlitePool.close();
     },
   };
 }

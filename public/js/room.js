@@ -46,6 +46,7 @@ if (!myPlayerId) {
   sessionStorage.setItem('mqc_my_player_id_' + PIN, myPlayerId);
 }
 let myPlayerToken = sessionStorage.getItem('mqc_my_player_token_' + PIN) || '';
+let gameSessionId = sessionStorage.getItem('mqc_game_session_' + PIN) || '';
 
 // Bảng xếp hạng thí sinh thực tế đồng bộ từ server
 let liveLeaderboard = [
@@ -178,6 +179,10 @@ async function syncRoomFromServer() {
       const data = await res.json();
       if (data.success && data.room) {
         localPractice = false;
+        if (data.room.sessionId) {
+          gameSessionId = data.room.sessionId;
+          sessionStorage.setItem('mqc_game_session_' + PIN, gameSessionId);
+        }
         if (Array.isArray(data.room.questions) && data.room.questions.length > 0) {
           QUESTIONS = data.room.questions;
         }
@@ -1048,6 +1053,7 @@ async function showFinal(sorted, yourRank) {
   const trophies = ['🥇','🥈','🥉','🎖️'];
   document.getElementById('final-trophy').textContent = trophies[Math.min(yourRank-1, 3)];
   document.getElementById('final-score').textContent  = Math.round(totalScore) + ' điểm';
+  document.getElementById('total-score').textContent = Math.round(totalScore);
   document.getElementById('final-rank').textContent   =
     'Xếp hạng ' + yourRank + ' / ' + sorted.length + ' thí sinh';
   document.getElementById('final-panel').classList.add('show');
@@ -1060,6 +1066,7 @@ async function showFinal(sorted, yourRank) {
    SAVE HISTORY LOGIC
    ════════════════════════════════════════════ */
 let historySaved = false;
+let historySubmissionId = null;
 
 function cleanUpTestRoom() {
   if (params.get('isTest') === '1' && PIN) {
@@ -1112,7 +1119,11 @@ async function saveHistoryRecord(sorted, yourRank) {
     };
   });
 
+  historySubmissionId = historySubmissionId || (window.crypto?.randomUUID
+    ? window.crypto.randomUUID() : 'submission-' + Date.now() + '-' + Math.random().toString(36).slice(2));
   const payload = {
+    submissionId: historySubmissionId,
+    gameSessionId,
     pin: PIN,
     quizId: (typeof EXAM_ID !== 'undefined' && EXAM_ID) ? EXAM_ID : (params.get('examId') || ''),
     examId: (typeof EXAM_ID !== 'undefined' && EXAM_ID) ? EXAM_ID : (params.get('examId') || ''),

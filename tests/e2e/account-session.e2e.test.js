@@ -38,7 +38,8 @@ test('BIZ-20 logout and expired session both block protected pages and show logi
   await p.waitForURL(url => /\/(create-exam|dashboard)\.html$/.test(url.pathname));
   const token = (await c.context.cookies()).find(cookie => cookie.name === 'mqc_session')?.value;
   const session = f.auth.getSession(token); assert.ok(session);
-  session.expiresAt = Date.now() - 1; // expire server fixture immediately, not the browser clock
+  session.expiresAt = Date.now() - 1; // expire the persisted fixture, not the browser clock
+  await f.sqlitePool.query('UPDATE user_sessions SET expires_at = $1 WHERE token = $2', [session.expiresAt, token]);
   await p.goto(f.base + '/create-room.html'); assert.match(p.url(), /index\.html/);
   assert.equal((await c.context.request.get(f.base + '/api/auth/me')).status(), 401);
 });

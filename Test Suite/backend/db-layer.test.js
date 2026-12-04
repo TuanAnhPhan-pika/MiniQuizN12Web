@@ -128,6 +128,7 @@ test('migrate.js applies only unapplied migrations in sorted order and skips leg
     '005_user_topic_mastery.sql',
     '006_permissions_hardening.sql',
     '007_attempt_details_and_rank.sql',
+    '008_private_game_result_claims.sql',
   ]);
 });
 
@@ -181,7 +182,7 @@ test('db/index.js getQuizById enforces private RBAC (anonymous, stranger, owner,
   assert.equal(await db.getQuizById('q-priv'), null);
   assert.equal(await db.getQuizById('q-priv', { requestingUser: { username: 'stranger', userId: 9, role: 'teacher' } }), null);
   assert.ok(await db.getQuizById('q-priv', { requestingUser: { username: 'alice', userId: 1, role: 'teacher' } }));
-  assert.ok(await db.getQuizById('q-priv', { requestingUser: { username: 'helper', userId: 5, role: 'teacher' } }));
+  assert.equal(await db.getQuizById('q-priv', { requestingUser: { username: 'helper', userId: 5, role: 'teacher' } }), null);
   assert.ok(await db.getQuizById('q-priv', { requestingUser: { username: 'mod', userId: 8, role: 'admin' } }));
   const internal = await db.getQuizById('q-priv', { internal: true, includeCorrect: true });
   assert.equal(internal.questions[0].correct, 1);

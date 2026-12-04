@@ -17,7 +17,8 @@ npm install
 | `npm run test:all` | Chạy kiểm tra cú pháp (`lint`) + toàn bộ `Test Suite/` + toàn bộ `tests/` mở rộng (`test:full`) |
 | `npm run test:e2e:business` | 20 case Playwright nghiệp vụ: soạn/nhập đề, kho đề, phân quyền, phòng, điểm/lịch sử và tài khoản |
 | `npm run test:network` | 23 case Playwright mô phỏng lỗi mạng ở host và thí sinh |
-| `npm run test:audit` | 14 case rà soát nghiệp vụ/API độc lập; hiện có assertion đỏ, xem `docs/SYSTEM_AUDIT.md`. Chưa được gộp vào `test:all` |
+| `npm run test:audit` | 22 case audit và hồi quy nghiệp vụ/API; đã gộp vào `test:all`, xem `docs/SYSTEM_AUDIT.md` |
+| `npm run test:audit:edge` | 56 ca kiểm tra luồng biên và hồi quy; đã gộp vào `test:all`. Xem `docs/EDGE_FLOW_AUDIT.md` |
 | `npm run test:full:coverage` | Đo độ phủ mã nguồn (`c8`) toàn dự án (`src/` và `public/js/`) với ngưỡng kiểm soát `>= 80%` |
 | `npm run test:th5` | Chạy riêng 24 test case của bài nộp Thực hành 5 |
 | `npm test` | Chạy bộ `Test Suite/run.cjs all` hiện có |
