@@ -59,3 +59,15 @@ for (const source of ['author', 'shared', 'empty']) {
     p.window.closeQuickViewModal();
   });
 }
+test('create room: stays empty when host private bank is empty even if public bank has exams', async t => {
+  const pubExam = { id: 'pub-only', title: 'Đề ngân hàng công cộng', questions: [{ text: 'Q1', choices: ['A', 'B'], correct: 0 }] };
+  const p = await page(t, 'create-room', {
+    '/api/storage/private': { success: true, exams: [] },
+    '/api/storage/public': { success: true, exams: [pubExam] },
+  });
+  const d = p.window.document;
+  assert.equal(d.getElementById('selected-exam-id').value, '');
+  assert.equal(d.getElementById('selected-exam-title').textContent, 'Chưa có đề thi nào');
+  assert.equal(d.getElementById('btn-preview-current-exam').disabled, true);
+  assert.equal(p.calls.some(c => c.url === '/api/storage/public'), false);
+});

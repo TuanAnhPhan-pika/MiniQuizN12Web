@@ -198,22 +198,19 @@
       } catch (err) {}
     }
 
-    // Nếu kho cá nhân chưa có hoặc chưa tìm thấy đề, lấy từ ngân hàng public
-    if (!userExams || userExams.length === 0 || (targetExamId && !userExams.some(e => e.id === targetExamId || e.code === targetExamId))) {
+    // Chỉ tra cứu ngân hàng public khi có targetExamId cụ thể được truyền sang mà chưa có trong kho cá nhân.
+    // Khi kho đề cá nhân của host trống và không truyền targetExamId, giữ nguyên danh sách trống.
+    if (targetExamId && (!userExams || !userExams.some(e => e.id === targetExamId || e.code === targetExamId))) {
       try {
         const pRes = await fetch('/api/storage/public');
         if (pRes.ok) {
           const pData = await pRes.json();
           if (pData.success && Array.isArray(pData.exams)) {
-            if (!userExams || userExams.length === 0) {
-              userExams = pData.exams;
-            }
-            if (targetExamId && !userExams.some(e => e.id === targetExamId || e.code === targetExamId)) {
-              const matchPub = pData.exams.find(e => e.id === targetExamId || e.code === targetExamId);
-              if (matchPub) {
-                userExams.unshift(matchPub);
-                selectedExamId = matchPub.id;
-              }
+            const matchPub = pData.exams.find(e => e.id === targetExamId || e.code === targetExamId);
+            if (matchPub) {
+              if (!userExams) userExams = [];
+              userExams.unshift(matchPub);
+              selectedExamId = matchPub.id;
             }
           }
         }
@@ -251,14 +248,19 @@
     const metaEl = document.getElementById('selected-exam-meta');
     const dropdownEl = document.getElementById('custom-exam-dropdown');
     const hiddenIdEl = document.getElementById('selected-exam-id');
+    const previewBtn = document.getElementById('btn-preview-current-exam');
 
     if (!userExams || userExams.length === 0) {
+      selectedExamId = null;
       titleEl.textContent = 'Chưa có đề thi nào';
       metaEl.textContent = 'Vui lòng tạo đề trước khi mở phòng';
       dropdownEl.innerHTML = '<div style="padding:12px; text-align:center; color:#94a3b8; font-size:0.85rem;">Chưa có đề thi nào</div>';
       hiddenIdEl.value = '';
+      if (previewBtn) previewBtn.disabled = true;
       return;
     }
+
+    if (previewBtn) previewBtn.disabled = false;
 
     if (!selectedExamId || !userExams.some(e => e.id === selectedExamId)) {
       selectedExamId = userExams[0].id;

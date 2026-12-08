@@ -796,8 +796,57 @@ body.dark .legend-highlight b {
 .text-correct { color: #4CAF50; }
 .text-wrong { color: #EF5350; }
 
+body.dark .timer-wrap {
+  background: rgba(22, 32, 51, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+body.dark .timer-bar-bg {
+  background: #0B1324;
+}
+body.dark .question-card,
+body.dark .result-panel,
+body.dark .final-panel {
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+body.dark .choice-btn {
+  background: rgba(15, 23, 42, 0.72);
+  border-color: rgba(148, 163, 184, 0.22);
+  color: #E2E8F0;
+}
+body.dark .choice-btn .letter {
+  background: #0284C7;
+  color: #FFFFFF;
+}
+body.dark .choice-btn:hover:not(:disabled),
+body.dark .choice-btn.selected {
+  background: rgba(56, 189, 248, 0.20);
+  border-color: #38BDF8;
+  color: #FFFFFF;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+}
+body.dark .choice-btn.correct,
+body.dark .choice-btn.reveal-correct {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: #34D399;
+  color: #A7F3D0;
+}
+body.dark .choice-btn.correct .letter,
+body.dark .choice-btn.reveal-correct .letter {
+  background: #10B981;
+  color: #FFFFFF;
+}
+body.dark .choice-btn.wrong {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: #F87171;
+  color: #FECACA;
+}
+body.dark .choice-btn.wrong .letter {
+  background: #EF4444;
+  color: #FFFFFF;
+}
 body.dark .review-question-card {
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.14);
 }
 body.dark .top3-item {
   background: rgba(255, 255, 255, 0.04);

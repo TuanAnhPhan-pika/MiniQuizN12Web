@@ -28,7 +28,13 @@ for (const mode of ['success', 'limited', 'rejected', 'offline']) {
     await w.handleRegister(); await p.settle();
     assert.equal(d.getElementById('btn-submit-register').disabled, false);
     assert.ok(p.calls.some(c => c.url === '/api/auth/register'));
-    if (mode === 'success') assert.equal(w.MQC_Auth.getToken(), 'registered');
+    if (mode === 'success') {
+      assert.notEqual(w.MQC_Auth.getToken(), 'registered');
+      assert.equal(d.getElementById('tab-login').classList.contains('active'), true);
+      assert.equal(d.getElementById('login-user').value, 'teacher');
+      assert.equal(d.getElementById('error-login').classList.contains('show'), true);
+      assert.equal(d.getElementById('error-login').classList.contains('success'), true);
+    }
   });
 }
 test('home: PIN masking, joining, avatars, authenticated header and logout', async t => {

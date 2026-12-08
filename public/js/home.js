@@ -282,17 +282,23 @@
     hideAuthMessage('error-register');
   }
 
-  function showAuthMessage(id, text, isWarning) {
+  function showAuthMessage(id, text, typeOrIsWarning) {
     const el = document.getElementById(id);
     if (!el) return;
-    el.textContent = (isWarning ? '⚠️ ' : '❌ ') + text;
-    el.classList.toggle('warning', !!isWarning);
+    const isSuccess = typeOrIsWarning === 'success';
+    const isWarning = !isSuccess && Boolean(typeOrIsWarning);
+    const prefix = isSuccess ? '✅ ' : (isWarning ? '⚠️ ' : '❌ ');
+    el.textContent = prefix + text;
+    el.classList.toggle('warning', isWarning);
+    el.classList.toggle('success', isSuccess);
     el.classList.add('show');
   }
 
   function hideAuthMessage(id) {
     const el = document.getElementById(id);
-    if (el) el.classList.remove('show');
+    if (el) {
+      el.classList.remove('show', 'warning', 'success');
+    }
   }
 
   async function handleLogin() {
@@ -491,15 +497,30 @@
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
-        body: JSON.stringify({ username, displayName, password, confirmPassword }),
+        body: JSON.stringify({ username, displayName, password, confirmPassword, autoLogin: false }),
       });
       const data = await res.json();
       if (data.success) {
-        if (data.token && window.MQC_Auth) {
-          window.MQC_Auth.setToken(data.token);
+        if (userInput) userInput.value = '';
+        if (nameInput) nameInput.value = '';
+        if (passInput) passInput.value = '';
+        if (confirmInput) confirmInput.value = '';
+        const regFb = document.getElementById('reg-user-feedback');
+        if (regFb) regFb.textContent = '';
+
+        switchAuthTab('login');
+        const loginUserInput = document.getElementById('login-user');
+        const loginPassInput = document.getElementById('login-pass');
+        if (loginUserInput) loginUserInput.value = username;
+        if (loginPassInput) {
+          loginPassInput.value = '';
+          loginPassInput.focus();
         }
-        const urlParams = new URLSearchParams(window.location.search);
-        window.location.href = sanitizeRedirectTarget(urlParams.get('redirect'));
+        showAuthMessage(
+          'error-login',
+          data.message || 'Đăng ký tài khoản thành công! Vui lòng đăng nhập để tiếp tục.',
+          'success'
+        );
       } else {
         showAuthMessage('error-register', data.message || 'Đăng ký thất bại.', res.status === 429);
       }

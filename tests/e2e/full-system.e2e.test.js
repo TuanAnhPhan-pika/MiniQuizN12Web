@@ -46,7 +46,13 @@ test('E2E-F01 [Playwright][Auth Guard & Register & Create Exam] Chặn trang b�
     await page.fill('#reg-confirm', 'PassE2E123!');
     await page.click('#btn-submit-register');
 
-    // Có thể chuyển về /create-exam.html (do redirect param) hoặc /dashboard.html
+    // Đăng ký xong không tự đẩy vào dashboard mà chuyển sang tab Đăng nhập + hiện thông báo mời đăng nhập
+    await page.waitForSelector('#error-login.show.success', { state: 'visible', timeout: 10000 });
+    assert.equal(await page.inputValue('#login-user'), 'gv_e2e_new');
+    await page.fill('#login-pass', 'PassE2E123!');
+    await page.click('#form-login .btn-join');
+
+    // Sau khi đăng nhập mới chuyển về /create-exam.html (do redirect param) hoặc /dashboard.html
     await page.waitForURL(/\/(dashboard|create-exam)\.html/, { timeout: 10000 });
 
     // 3. Mở trang soạn đề /create-exam.html, tạo câu hỏi và bấm Lưu đề thi

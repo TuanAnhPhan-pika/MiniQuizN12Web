@@ -451,6 +451,21 @@ async function handleHttpRequest(req, res) {
       }
 
       auth.recordRegister(ip);
+      if (body.autoLogin === false) {
+        sendJSON(res, 200, {
+          success: true,
+          requiresLogin: true,
+          message: 'Đăng ký tài khoản thành công! Vui lòng đăng nhập để tiếp tục.',
+          username,
+          displayName: displayName.trim(),
+          user: {
+            username,
+            displayName: displayName.trim(),
+            role: 'teacher',
+          }
+        });
+        return;
+      }
       const token = typeof auth.createSessionPersisted === 'function'
         ? await auth.createSessionPersisted(username)
         : auth.createSession(username);

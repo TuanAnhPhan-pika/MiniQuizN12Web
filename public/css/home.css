@@ -268,6 +268,60 @@ main {
 }
 .error-msg.show { display: block; }
 
+/* ── DARK MODE POLISH ── */
+body.dark .card {
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+body.dark #pin-input {
+  background: #0B1324;
+  border-color: rgba(148, 163, 184, 0.25);
+  color: #38BDF8;
+}
+body.dark #pin-input::placeholder {
+  color: #64748B;
+}
+body.dark #pin-input:focus {
+  border-color: #38BDF8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22);
+}
+body.dark .btn-join {
+  background: linear-gradient(135deg, #0284C7 0%, #2563EB 100%);
+  color: #FFFFFF;
+  box-shadow: 0 6px 18px rgba(14, 165, 233, 0.30);
+}
+body.dark .btn-join:hover {
+  background: linear-gradient(135deg, #0EA5E9 0%, #3B82F6 100%);
+  box-shadow: 0 8px 22px rgba(56, 189, 248, 0.38);
+}
+body.dark .nick-row {
+  background: #0B1324;
+  border-color: rgba(148, 163, 184, 0.25);
+}
+body.dark .nick-row:focus-within {
+  border-color: #38BDF8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+}
+body.dark #nickname-input {
+  color: #F8FAFC;
+}
+body.dark #nickname-input::placeholder {
+  color: #64748B;
+}
+body.dark .av-btn {
+  background: rgba(15, 23, 42, 0.72);
+  border-color: rgba(148, 163, 184, 0.14);
+}
+body.dark .av-btn:hover,
+body.dark .av-btn.selected {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: #38BDF8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22);
+}
+body.dark .avatar-ring {
+  border-color: #38BDF8;
+  box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.16), 0 6px 22px rgba(2, 6, 23, 0.55);
+}
+
 /* ── RESPONSIVE ── */
 @media (max-width: 520px) {
   .card        { padding: 32px 20px 36px; }

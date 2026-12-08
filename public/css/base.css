@@ -27,21 +27,23 @@
 }
 
 body.dark {
-  --blue-dark:  #A2D2FB;
-  --blue-mid:   #79C3FC;
-  --blue-light: #283F5B;
-  --blue-border:#3A5E88;
-  --white:      #283D54;
-  --gray-text:  #A0B3C2;
-  --card-shadow:0 6px 24px rgba(0,0,0,.35);
-  --bg-grad-top:#16273B;
-  --bg-grad-mid:#1B324D;
-  --bg-grad-bot:#142436;
-  --header-bg:  #1E3249;
-  --header-shadow: rgba(0,0,0,.35);
-  --footer-color: #7E96A6;
-  --card-bg:    #22374F;
-  --text-main:  #F0F6FC;
+  --blue-dark:  #38BDF8;
+  --blue-mid:   #0EA5E9;
+  --blue-light: rgba(56, 189, 248, 0.12);
+  --blue-border:rgba(56, 189, 248, 0.28);
+  --red:        #F87171;
+  --yellow:     #FBBF24;
+  --white:      #F8FAFC;
+  --gray-text:  #94A3B8;
+  --card-shadow:0 14px 36px rgba(2, 6, 23, 0.58);
+  --bg-grad-top:#090F1E;
+  --bg-grad-mid:#0F172A;
+  --bg-grad-bot:#131F36;
+  --header-bg:  rgba(15, 23, 42, 0.86);
+  --header-shadow: rgba(2, 6, 23, 0.55);
+  --footer-color: #64748B;
+  --card-bg:    #162033;
+  --text-main:  #F1F5F9;
 }
 
 /* ── RESET ── */
@@ -97,8 +99,8 @@ body {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  background: radial-gradient(circle at 38% 38%, #E8EDF5 60%, #B0BEC5 100%);
-  box-shadow: 0 0 0 4px rgba(180,200,230,.2), 0 0 24px 6px rgba(120,160,210,.25);
+  background: radial-gradient(circle at 35% 35%, #FEF9C3 0%, #E2E8F0 62%, #94A3B8 100%);
+  box-shadow: 0 0 0 5px rgba(186, 230, 253, 0.14), 0 0 32px 10px rgba(56, 189, 248, 0.22);
   opacity: 0;
   transition: opacity .4s;
 }
@@ -163,7 +165,7 @@ body.dark .stars { opacity: 1; }
   will-change: transform;
   transition: opacity .4s;
 }
-body.dark .cloud { opacity: .22; }
+body.dark .cloud { opacity: .10; }
 .cloud svg { display: block; }
 
 .cloud-1 { top:  8%; animation-duration: 60s;  animation-delay:   0s; }
@@ -437,9 +439,54 @@ footer {
   box-shadow: 0 2px 8px rgba(21, 101, 192, 0.16);
 }
 
+body.dark header {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+body.dark .btn-dark {
+  background: #1E293B;
+  border-color: rgba(251, 191, 36, 0.35);
+  color: #FBBF24;
+}
+body.dark .btn-dark:hover {
+  background: #273549;
+  border-color: rgba(251, 191, 36, 0.65);
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.25);
+}
+body.dark .btn-login {
+  background: linear-gradient(135deg, #0284C7 0%, #2563EB 100%);
+  color: #FFFFFF;
+  box-shadow: 0 4px 14px rgba(14, 165, 233, 0.28);
+}
+body.dark .btn-login:hover {
+  background: linear-gradient(135deg, #0EA5E9 0%, #3B82F6 100%);
+  box-shadow: 0 6px 18px rgba(56, 189, 248, 0.36);
+}
+body.dark .modal-overlay {
+  background: rgba(2, 6, 23, 0.72);
+  backdrop-filter: blur(8px);
+}
+body.dark .modal-card {
+  background: #162033;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  box-shadow: 0 20px 50px rgba(2, 6, 23, 0.72);
+}
+body.dark .login-form-input {
+  background: #0B1324;
+  border-color: rgba(148, 163, 184, 0.24);
+  color: #F8FAFC;
+}
+body.dark .login-form-input::placeholder {
+  color: #64748B;
+}
+body.dark .login-form-input:focus {
+  border-color: #38BDF8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+}
 body.dark .auth-tabs {
-  background: rgba(10, 17, 40, 0.6);
-  border-color: var(--blue-border);
+  background: #0B1324;
+  border-color: rgba(148, 163, 184, 0.2);
 }
 body.dark .auth-tab {
   color: var(--gray-text);
@@ -448,14 +495,34 @@ body.dark .auth-tab:hover {
   color: var(--text-main);
 }
 body.dark .auth-tab.active {
-  background: var(--card-bg, #16203c);
-  color: var(--blue-dark, #64b5f6);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  background: #1E293B;
+  color: #38BDF8;
+  box-shadow: 0 2px 10px rgba(2, 6, 23, 0.45);
 }
 .error-msg.warning {
   color: #E65100;
   background: #FFF3E0;
   border-color: #FFB74D;
+}
+.error-msg.success {
+  color: #047857;
+  background: #ECFDF5;
+  border-color: #6EE7B7;
+}
+body.dark .error-msg {
+  color: #FCA5A5;
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(248, 113, 113, 0.4);
+}
+body.dark .error-msg.warning {
+  color: #FCD34D;
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(251, 191, 36, 0.42);
+}
+body.dark .error-msg.success {
+  color: #6EE7B7;
+  background: rgba(16, 185, 129, 0.15);
+  border-color: rgba(52, 211, 153, 0.45);
 }
 .modal-card .btn-join {
   margin-top: 4px;

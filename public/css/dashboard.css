@@ -295,21 +295,53 @@ body.dark .btn-back-grid:hover {
 
 /* ── DARK MODE OVERRIDES ── */
 body.dark .action-card {
-  border-color: rgba(255, 255, 255, 0.06);
+  border-color: rgba(148, 163, 184, 0.16);
 }
 body.dark .action-card:hover {
-  border-color: var(--blue-border);
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+  border-color: rgba(56, 189, 248, 0.45);
+  box-shadow: 0 14px 36px rgba(2, 6, 23, 0.65);
+}
+body.dark .history-card {
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+body.dark .feature-tag {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.25);
+  color: #BAE6FD;
+}
+body.dark .btn-action-exam {
+  background: linear-gradient(135deg, #0284C7 0%, #2563EB 100%);
+  color: #FFFFFF;
+}
+body.dark .btn-action-exam:hover {
+  background: linear-gradient(135deg, #0EA5E9 0%, #3B82F6 100%);
+}
+body.dark .btn-action-room {
+  background: linear-gradient(135deg, #D97706 0%, #EA580C 100%);
+  color: #FFFFFF;
+}
+body.dark .btn-action-room:hover {
+  background: linear-gradient(135deg, #F59E0B 0%, #F97316 100%);
 }
 body.dark .icon-exam {
-  background: rgba(21, 101, 192, 0.25);
-  border-color: rgba(144, 202, 249, 0.3);
-  color: var(--blue-dark);
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.32);
+  color: #38BDF8;
 }
 body.dark .icon-room {
-  background: rgba(245, 127, 23, 0.2);
-  border-color: rgba(255, 224, 130, 0.3);
-  color: #FFE082;
+  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.32);
+  color: #FCD34D;
+}
+body.dark .btn-logout {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(248, 113, 113, 0.38);
+  color: #FCA5A5;
+}
+body.dark .btn-logout:hover {
+  background: #DC2626;
+  border-color: #DC2626;
+  color: #FFFFFF;
 }
 
 /* ── DUAL ROW DƯỚI HỘP PIN (50% cho Lịch sử, 50% chừa quản lý phòng) ── */
