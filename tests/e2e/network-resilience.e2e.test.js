@@ -367,4 +367,3 @@ test('NET-H16 initial room request fails: retry loads server questions and curre
   assert.equal(commands, 0);
   assert.equal(await page.locator('.monitor-choice-item').count(), 2);
 });
-
