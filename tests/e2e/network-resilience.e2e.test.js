@@ -208,7 +208,7 @@ test('NET-H05 host reload/rejoin at Q2 preserves the server question instead of 
   const advanced = page.waitForResponse(r => r.url().endsWith('/advance'));
   await page.evaluate(() => handleHostNextNow()); await advanced;
   assert.equal(f.room.currentQ, 1);
-  await page.reload(); await page.waitForFunction(() => document.getElementById('q-text').textContent.length > 0);
+  await page.reload(); await page.waitForFunction(() => document.getElementById('q-text').textContent === 'Network Q2');
   assert.equal(await page.textContent('#q-text'), 'Network Q2', 'Reload unconditionally loads Q1 and sends /advance for Q1');
   assert.equal(f.room.currentQ, 1);
 });
