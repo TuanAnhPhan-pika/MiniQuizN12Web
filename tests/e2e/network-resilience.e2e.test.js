@@ -226,9 +226,15 @@ test('NET-H06 host cannot report completion when final archive request fails off
 test('NET-H07 temporary live-stat failures recover on the next successful poll', async t => {
   const f = await fixture(t); const { page } = await f.host();
   let failed = 0;
-  await page.route('**/question-stats?*', route => ++failed <= 2
-    ? route.fulfill({ status: 503, json: { success: false } }) : route.continue());
+  let recovered;
+  const recoveryPoll = new Promise(resolve => { recovered = resolve; });
+  await page.route('**/question-stats?*', async route => {
+    if (++failed <= 2) return route.fulfill({ status: 503, json: { success: false } });
+    await route.continue(); recovered();
+  });
   f.roomsManager.submitAnswer(f.room.pin, { playerId: f.player.id, playerToken: f.player.playerToken, qIdx: 0, choice: 0 });
+  // An in-flight poll may update the badge before the injected failures finish.
+  await recoveryPoll;
   await page.waitForFunction(() => document.getElementById('choice-badge-0').textContent.includes('100%'));
   assert.ok(failed >= 3);
 });
@@ -361,3 +367,4 @@ test('NET-H16 initial room request fails: retry loads server questions and curre
   assert.equal(commands, 0);
   assert.equal(await page.locator('.monitor-choice-item').count(), 2);
 });
+
