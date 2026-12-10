@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: miniquiz-ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -39,3 +39,35 @@ jobs:
       - name: Run syntax checks and all isolated tests
         # auth.e2e.test.js opens a headed browser; Linux needs a virtual display.
         run: xvfb-run --auto-servernum npm run test:all
+
+  deploy:
+    name: Pull and republish AI Studio on the demo PC
+    needs: test
+    if: >-
+      github.repository == 'TuanAnhPhan-pika/MiniQuizN12Web' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name != 'pull_request' &&
+      vars.AISTUDIO_CD_ENABLED == 'true'
+    runs-on: [self-hosted, Windows, X64, aistudio-cd]
+    timeout-minutes: 20
+    concurrency:
+      group: miniquiz-aistudio-deploy
+      cancel-in-progress: false
+    steps:
+      # Controller is installed locally: do not checkout or install PR code here.
+      - name: Deploy the latest tested main using the local Google session
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ github.sha }}
+          EXPECTED_REPOSITORY: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; 'X-GitHub-Api-Version' = '2022-11-28'; 'User-Agent' = 'MiniQuiz-CD' }
+          $tip = Invoke-RestMethod -Headers $headers -Uri "https://api.github.com/repos/$env:EXPECTED_REPOSITORY/git/ref/heads/main"
+          if ($tip.object.sha -ne $env:EXPECTED_SHA) {
+            Write-Host 'Skipped: a newer main revision superseded this run.'
+            exit 0
+          }
+          & 'C:\aistudio-cd\run-deploy.ps1' -ExpectedSha $env:EXPECTED_SHA
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

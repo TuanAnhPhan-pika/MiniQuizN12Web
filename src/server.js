@@ -13,7 +13,10 @@ const aiService = require('./ai/gemini.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const STATIC_DIR = path.join(ROOT, 'public');
-const PORT = process.env.PORT || 3000;
+const rawPort = (process.env.NGINX_PORT && String(process.env.PORT) === String(process.env.NGINX_PORT))
+  ? (process.env.DEFAULT_APP_PORT || 3000)
+  : (process.env.PORT || process.env.DEFAULT_APP_PORT || 3000);
+const PORT = Number(rawPort) || 3000;
 const DEFAULT_APP_URL = 'https://miniquizn12web.ai.studio';
 
 // Lấy địa chỉ IP mạng nội bộ (LAN) của máy chủ - ưu tiên card Wi-Fi thật, bỏ qua card VPN ảo
@@ -2357,9 +2360,27 @@ async function startServer() {
     await auth.initAuth();
     console.log('🚀 [Database] Khởi tạo hệ thống PostgreSQL thành công!');
   } catch (err) {
-    console.error('❌ [Database] Lỗi khởi tạo Database:', err.message);
-    if (process.env.ALLOW_OFFLINE_MODE !== 'true') {
-      process.exit(1);
+    const isDnsNotFound = Boolean(err && (err.code === 'ENOTFOUND' || /ENOTFOUND/i.test(String(err.message || ''))));
+    let recovered = false;
+    if (isDnsNotFound && process.env.DATABASE_URL && process.env.SQL_HOST) {
+      try {
+        const pgPool = require('./db/pool.js');
+        if (typeof pgPool.fallbackToSqlHost === 'function' && await pgPool.fallbackToSqlHost()) {
+          console.warn(`⚠️ [Database] Không phân giải được DATABASE_URL (${err.message}). Chuyển sang Cloud SQL (SQL_HOST)...`);
+          await runMigration();
+          await auth.initAuth();
+          console.log('🚀 [Database] Khởi tạo hệ thống PostgreSQL (Cloud SQL) thành công!');
+          recovered = true;
+        }
+      } catch (fallbackErr) {
+        err = fallbackErr;
+      }
+    }
+    if (!recovered) {
+      console.error('❌ [Database] Lỗi khởi tạo Database:', err.message);
+      if (process.env.ALLOW_OFFLINE_MODE !== 'true') {
+        process.exit(1);
+      }
     }
   }
 
