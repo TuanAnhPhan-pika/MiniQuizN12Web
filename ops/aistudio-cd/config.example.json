@@ -1,0 +1,83 @@
+{
+  "project_url": "https://aistudio.google.com/apps/REPLACE_WITH_PROJECT_ID",
+  "expected_repository": "TuanAnhPhan-pika/MiniQuizN12Web",
+  "expected_branch": "main",
+  "expected_project_title": "MiniQuizN12Web",
+  "expected_public_url": "https://miniquizn12web.ai.studio/",
+  "profile_dir": "C:\\aistudio-cd\\chrome-profile",
+  "browser_channel": "chrome",
+  "ui_timeout_seconds": 60,
+  "publish_timeout_seconds": 900,
+  "selectors_verified": false,
+  "selectors": {
+    "github_open": {
+      "role": "button",
+      "name": "^GitHub$"
+    },
+    "settings_open": {
+      "role": "button",
+      "name": "^Settings$"
+    },
+    "panel": {
+      "css": "mat-dialog-container, section[role=\"dialog\"]"
+    },
+    "github_tab": {
+      "role": "button",
+      "name": "^GitHub$"
+    },
+    "publish_tab": {
+      "role": "button",
+      "name": "^Publish$"
+    },
+    "account": {
+      "text": "REPLACE_WITH_GITHUB_ACCOUNT_LABEL"
+    },
+    "dirty": {
+      "text_regex": "^(Changes in Google AI Studio are ready to be pushed|There are changes in both Google AI Studio and GitHub)$"
+    },
+    "conflict": {
+      "text_regex": "(Resolve conflicts|Merge conflicts|Conflicting changes)"
+    },
+    "clean": {
+      "text_regex": "^(GitHub & Google AI Studio are currently in sync|Everything is up.to.date|You are up.to.date|You're up.to.date|In sync|No changes to pull|Already up.to.date)$"
+    },
+    "pull": {
+      "role": "button",
+      "name": "^Pull changes( from GitHub| to Google AI Studio)?$"
+    },
+    "republish": {
+      "role": "button",
+      "name": "^Republish$"
+    },
+    "unpublished": {
+      "text": "There are unpublished changes. Click republish to update the app."
+    },
+    "ready": {
+      "text": "Ready"
+    },
+    "published": {
+      "text": "MiniQuizN12Web is published!"
+    },
+    "publish_busy": {
+      "text_regex": "^(Publishing your app|Publishing|Republishing|Deploying)( app)?(\\.\\.\\.)?$"
+    },
+    "publish_error": {
+      "text_regex": "(Failed to publish|Failed to deploy|Publication failed|Deployment failed)"
+    },
+    "domain_continue": {
+      "role": "button",
+      "name": "^Continue with free URL$"
+    },
+    "publish_confirm": {
+      "role": "button",
+      "name": "^Publish your app$"
+    },
+    "sync_loading": {
+      "text": "Checking sync status..."
+    },
+    "sync_refresh": {
+      "role": "button",
+      "name": "^Check sync status$"
+    }
+  }
+}

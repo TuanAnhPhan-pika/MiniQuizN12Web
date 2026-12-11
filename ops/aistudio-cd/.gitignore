@@ -1,0 +1,7 @@
+config.json
+chrome-profile/
+.venv/
+__pycache__/
+*.lock
+*.log
+last-result.json
